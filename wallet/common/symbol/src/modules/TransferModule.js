@@ -1,11 +1,18 @@
-import { MessageType, TransactionBundleType, TransactionType } from '../constants';
+import {
+	MessageType,
+	SINGLE_TRANSACTION_DEADLINE_HOURS,
+	TransactionBundleType,
+	TransactionType
+} from '../constants';
 import {
 	addressFromPublicKey,
 	calculateTransactionSize,
 	createDeadline,
+	createMultisigAggregateBundle,
 	createTransactionFee,
 	createTransactionFeeTiers,
 	encodePlainMessage,
+	getMessageKind,
 	isIncomingTransaction,
 	isOutgoingTransaction,
 	isSymbolAddress,
@@ -15,12 +22,6 @@ import { ControllerError, TransactionBundle } from 'wallet-common-core';
 
 /** @typedef {import('../types/Transaction').Transaction} Transaction */
 /** @typedef {import('../types/Network').TransactionFees} TransactionFees */
-
-const SINGLE_TRANSACTION_DEADLINE_HOURS = 2;
-const MULTISIG_TRANSACTION_DEADLINE_HOURS = 48;
-const EMPTY_AGGREGATE_HASH = '0000000000000000000000000000000000000000000000000000000000000000';
-const HASH_LOCK_AMOUNT = '10';
-const HASH_LOCK_DURATION = 1000;
 
 export class TransferModule {
 	static name = 'transfer';
@@ -48,15 +49,14 @@ export class TransferModule {
 	 * @param {object} options - The transfer options.
 	 * @param {string} options.senderPublicKey - The sender public key.
 	 * @param {string} options.recipientAddress - The recipient address or alias.
-	 * @param {object[]} options.mosaics - The mosaics to transfer.
+	 * @param {object[]} options.tokens - The tokens to transfer.
 	 * @param {string} options.messageText - The message text.
 	 * @param {boolean} options.isMessageEncrypted - The message encryption flag.
-	 * @param {number} [options.fee] - The transaction fee.
 	 * @param {string} [password] - The wallet password.
 	 * @returns {TransactionBundle} The transfer transaction bundle.
 	 */
 	createTransaction = async (options, password) => {
-		const { recipientAddress: recipientAddressOrAlias, mosaics, messageText, isMessageEncrypted, fee } = options;
+		const { recipientAddress: recipientAddressOrAlias, tokens, messageText, isMessageEncrypted } = options;
 		const { currentAccount, networkProperties } = this.#walletController;
 		const senderPublicKey = options.senderPublicKey || currentAccount.publicKey;
 		const senderAddress = addressFromPublicKey(senderPublicKey, networkProperties.networkIdentifier);
@@ -72,8 +72,8 @@ export class TransferModule {
 
 		if (!recipientAddress) {
 			throw new ControllerError(
-				'error_transfer_unknown_recipient',
-				`Failed to create transfer transaction. Recipient address not found for provided alias "${recipientAddressOrAlias}"`
+				`Failed to create transfer transaction. Recipient address not found for provided alias "${recipientAddressOrAlias}"`,
+				'error_transfer_unknown_recipient'
 			);
 		}
 
@@ -94,53 +94,33 @@ export class TransferModule {
 			signerPublicKey: senderPublicKey,
 			signerAddress: senderAddress,
 			recipientAddress,
-			mosaics,
+			tokens,
 			deadline: createDeadline(SINGLE_TRANSACTION_DEADLINE_HOURS, networkProperties.epochAdjustment)
 		};
 
 		if (messagePayloadHex) {
+			const messageType = isMessageEncrypted ? MessageType.EncryptedText : MessageType.PlainText;
+
 			transferTransaction.message = {
 				text: messageText,
 				payload: messagePayloadHex,
-				type: isMessageEncrypted ? MessageType.EncryptedText : MessageType.PlainText
+				type: messageType,
+				kind: getMessageKind(messageType)
 			};
 		}
 
 		// If multisig transaction, return aggregate bonded transaction
 		const isMultisigTransaction = senderPublicKey !== currentAccount.publicKey;
 		if (isMultisigTransaction) {
-			const lockedAmount = HASH_LOCK_AMOUNT;
-			const hashLockTransaction = {
-				type: TransactionType.HASH_LOCK,
-				signerPublicKey: currentAccount.publicKey,
-				mosaic: {
-					id: networkProperties.networkCurrency.mosaicId,
-					amount: lockedAmount,
-					divisibility: networkProperties.networkCurrency.divisibility
-				},
-				lockedAmount,
-				duration: HASH_LOCK_DURATION,
-				fee: fee ?? createTransactionFee(networkProperties, '0'),
-				deadline: createDeadline(SINGLE_TRANSACTION_DEADLINE_HOURS, networkProperties.epochAdjustment),
-				aggregateHash: EMPTY_AGGREGATE_HASH
-			};
-			const aggregateBondedTransaction = {
-				type: TransactionType.AGGREGATE_BONDED,
-				innerTransactions: [transferTransaction],
-				signerPublicKey: currentAccount.publicKey,
-				signerAddress: currentAccount.address,
-				fee: fee ?? createTransactionFee(networkProperties, '0'),
-				deadline: createDeadline(MULTISIG_TRANSACTION_DEADLINE_HOURS, networkProperties.epochAdjustment)
-			};
-
-			return new TransactionBundle(
-				[hashLockTransaction, aggregateBondedTransaction], 
-				{ type: TransactionBundleType.MULTISIG_TRANSFER }
-			);
+			return createMultisigAggregateBundle([transferTransaction], {
+				currentAccount,
+				networkProperties,
+				metadata: { type: TransactionBundleType.MULTISIG_TRANSFER }
+			});
 		}
 
 		// If not a multisig transaction, return transfer transaction
-		transferTransaction.fee = fee ?? createTransactionFee(networkProperties, '0');
+		transferTransaction.fee = createTransactionFee(networkProperties, '0');
 
 		return new TransactionBundle([transferTransaction], { type: TransactionBundleType.DEFAULT });
 	};
@@ -156,15 +136,15 @@ export class TransferModule {
 
 		if (transaction.type !== TransactionType.TRANSFER) {
 			throw new ControllerError(
-				'error_failed_decrypt_message_invalid_transaction_type',
 				`Failed to decrypt message. Transaction type "${transaction.type}" is not supported. `
-				+ `Expected type "${TransactionType.TRANSFER}"`
+				+ `Expected type "${TransactionType.TRANSFER}"`,
+				'error_failed_decrypt_message_invalid_transaction_type'
 			);
 		}
 
 		const { message, recipientAddress, signerPublicKey } = transaction;
 
-		if (!message.type === MessageType.EncryptedText)
+		if (message.type !== MessageType.EncryptedText)
 			return message.payload;
 
 		if (isIncomingTransaction(transaction, currentAccount))
@@ -177,8 +157,8 @@ export class TransferModule {
 		}
 
 		throw new ControllerError(
-			'error_failed_decrypt_message_not_related',
-			'Failed to decrypt message. Transaction is not related to current account'
+			'Failed to decrypt message. Transaction is not related to current account',
+			'error_failed_decrypt_message_not_related'
 		);
 	};
 

@@ -5,10 +5,10 @@ import Modal from './Modal';
 import SearchBar from './SearchBar';
 import TextBox from './TextBox';
 import ValueAccount from './ValueAccount';
-import { search } from '@/api/search';
-import { BACKEND_HEALTH_ERROR, STORAGE_KEY } from '@/constants';
-import styles from '@/styles/components/Header.module.scss';
-import { createPageHref, formatDate, useStorage, useToggle } from '@/utils';
+import { search } from '@/app/api/search';
+import { BACKEND_HEALTH_ERROR, STORAGE_KEY } from '@/app/constants';
+import styles from '@/app/styles/components/Header.module.scss';
+import { createAssetURL, createPageHref, formatDate, useStorage, useToggle } from '@/app/utils';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
@@ -31,37 +31,37 @@ const Header = ({ backendStatus }) => {
 		{
 			text: t('menu_home'),
 			href: createPageHref('home'),
-			iconSrc: '/images/menu/home.svg'
+			iconSrc: createAssetURL('/images/menu/home.svg')
 		},
 		{
 			text: t('menu_blocks'),
 			href: createPageHref('blocks'),
-			iconSrc: '/images/menu/blocks.svg'
+			iconSrc: createAssetURL('/images/menu/blocks.svg')
 		},
 		{
 			text: t('menu_accounts'),
 			href: createPageHref('accounts'),
-			iconSrc: '/images/menu/accounts.svg'
+			iconSrc: createAssetURL('/images/menu/accounts.svg')
 		},
 		{
 			text: t('menu_transactions'),
 			href: createPageHref('transactions'),
-			iconSrc: '/images/menu/transactions.svg'
+			iconSrc: createAssetURL('/images/menu/transactions.svg')
 		},
 		{
 			text: t('menu_mosaics'),
 			href: createPageHref('mosaics'),
-			iconSrc: '/images/menu/mosaics.svg'
+			iconSrc: createAssetURL('/images/menu/mosaics.svg')
 		},
 		{
 			text: t('menu_namespaces'),
 			href: createPageHref('namespaces'),
-			iconSrc: '/images/menu/namespaces.svg'
+			iconSrc: createAssetURL('/images/menu/namespaces.svg')
 		},
 		{
 			text: t('menu_nodes'),
 			href: createPageHref('nodes'),
-			iconSrc: '/images/menu/nodes.svg'
+			iconSrc: createAssetURL('/images/menu/nodes.svg')
 		}
 	];
 	const languages = [
@@ -117,18 +117,20 @@ const Header = ({ backendStatus }) => {
 		setContacts(updatedContacts);
 	};
 	const addAddress = () => {
-		if (address.length < 40)
-			return toast.error('Incorrect address');
-		if (name.length === 0)
-			return toast.error('Name should not be empty');
-		if (name.length > 15)
-			return toast.error('Name should be up to 15 characters');
-		if (contacts.some(userAddress => userAddress.address === address))
-			return toast.error('Address already added');
-		if (contacts.some(userAddress => userAddress.name === name))
-			return toast.error('Address with such Name already added');
+		const normalizedAddress = address.replace(/-/g, '').trim().toUpperCase();
 
-		setContacts([...contacts, { address, name }]);
+		if (!/^[A-Z2-7]{40}$/.test(normalizedAddress))
+			return toast.error(t('message_addressBook_incorrectAddress'));
+		if (name.length === 0)
+			return toast.error(t('message_addressBook_nameEmpty'));
+		if (name.length > 15)
+			return toast.error(t('message_addressBook_nameTooLong'));
+		if (contacts.some(userAddress => userAddress.address === normalizedAddress))
+			return toast.error(t('message_addressBook_addressAlreadyAdded'));
+		if (contacts.some(userAddress => userAddress.name === name))
+			return toast.error(t('message_addressBook_nameAlreadyAdded'));
+
+		setContacts([...contacts, { address: normalizedAddress, name }]);
 		setAddress('');
 		setName('');
 		toggleAddContact();
@@ -152,7 +154,7 @@ const Header = ({ backendStatus }) => {
 		if (!backendSyncError)
 			return t('message_healthGenericError');
 
-		const lastSyncedAtDateText = formatDate(backendStatus.lastSyncedAt, t, {
+		const lastSyncedAtDateText = formatDate(backendStatus.lastDBSyncedAt, t, {
 			type: 'local',
 			hasTime: true,
 			hasSeconds: true
@@ -160,36 +162,41 @@ const Header = ({ backendStatus }) => {
 
 		return t('message_healthSyncError', {
 			lastSyncedAt: lastSyncedAtDateText,
-			lastBlockHeight: backendStatus.lastBlockHeight
+			lastBlockHeight: backendStatus.lastDBHeight
 		});
 	};
 
 	return (
 		<div className={styles.headerWrapper}>
 			<header className={styles.header}>
-				<div className={styles.headerLogo}>
-					<Image src="/images/logo-nem.png" fill alt="Logo" />
-				</div>
+				<Link className={styles.headerLogo} href={createPageHref('home')}>
+					<Image src={createAssetURL('/images/logo.png')} fill alt="Logo" />
+				</Link>
 
 				<div className={styles.headerRightSection}>
 					<div className={styles.headerMenu}>{renderMenu()}</div>
 					<SearchBar className={styles.searchBar} modalClassName={styles.modal} onSearchRequest={search} />
-					<CustomImage className={styles.profileIcon} src="/images/icon-profile.svg" alt="profile" onClick={toggleProfile} />
+					<CustomImage
+						className={styles.profileIcon}
+						src={createAssetURL('/images/icon-profile.svg')}
+						alt="profile"
+						onClick={toggleProfile}
+					/>
 				</div>
 				<Modal className={`${styles.modal} ${styles.modalProfile}`} isVisible={isProfileOpen} onClose={toggleProfile}>
 					{!isAddContactOpen && (
 						<div className="layout-flex-col">
 							<div>
-								<h4>Language</h4>
+								<h4>{t('section_language')}</h4>
 								<Dropdown options={languages} value={userLanguage} onChange={selectLanguage} />
 							</div>
 							<div>
-								<h4>Currency</h4>
+								<h4>{t('section_currency')}</h4>
 								<Dropdown options={currencies} value={userCurrency} onChange={setUserCurrency} />
 							</div>
 							<div>
-								<h4>Address Book</h4>
-								Give accounts names to easily identify them through the explorer.
+								<h4>{t('section_addressBook')}</h4>
+								{t('section_addressBook_description')}
 							</div>
 							<div className={styles.contactList}>
 								{contacts.map((item, index) => (
@@ -198,9 +205,9 @@ const Header = ({ backendStatus }) => {
 											<div className="layout-flex-row">
 												<ValueAccount address={item.address} raw size="md" />
 												<CustomImage
-													src="/images/icon-delete.png"
+													src={createAssetURL('/images/icon-delete.png')}
 													className={styles.buttonRemove}
-													alt="Remove"
+													alt={t('button_remove')}
 													onClick={() => removeContact(item)}
 												/>
 											</div>
@@ -212,23 +219,27 @@ const Header = ({ backendStatus }) => {
 					)}
 					{!isAddContactOpen && (
 						<div className={styles.buttonAddContainer} onClick={toggleAddContact}>
-							<CustomImage src="/images/icon-account-add.png" className={styles.buttonAddIcon} alt="Add" />
+							<CustomImage
+								src={createAssetURL('/images/icon-account-add.png')}
+								className={styles.buttonAddIcon}
+								alt={t('button_add')}
+							/>
 						</div>
 					)}
 					{isAddContactOpen && (
 						<div className="layout-flex-col-fields">
-							<Field title="Address">
+							<Field title={t('field_address')}>
 								<TextBox value={address} onChange={setAddress} />
 							</Field>
-							<Field title="Name">
+							<Field title={t('field_name')}>
 								<TextBox value={name} onChange={setName} />
 							</Field>
 							<div className="layout-flex-row">
 								<div className={styles.button} onClick={addAddress}>
-									Add
+									{t('button_add')}
 								</div>
 								<div className={styles.button} onClick={dismissNewContact}>
-									Cancel
+									{t('button_cancel')}
 								</div>
 							</div>
 						</div>

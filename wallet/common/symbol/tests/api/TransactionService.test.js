@@ -1,13 +1,17 @@
 import { transactionPageResponse } from '../__fixtures__/api/transaction-page-response';
-import { mosaicInfos } from '../__fixtures__/local/mosaic';
 import { namespaceNames } from '../__fixtures__/local/namespace';
 import { networkProperties as networkPropertiesFixture } from '../__fixtures__/local/network';
+import { tokenInfos } from '../__fixtures__/local/token';
 import { currentAccount as currentAccountFixture } from '../__fixtures__/local/wallet';
 import { runApiTest } from '../test-utils';
 import { expect, jest } from '@jest/globals';
 
+const { nextCursorFromPageNumber, pageNumberFromCursor } = await import('../../src/utils/helper');
+
 jest.unstable_mockModule('../../src/utils', () => {
 	return {
+		nextCursorFromPageNumber,
+		pageNumberFromCursor,
 		createSearchUrl: jest.fn((nodeUrl, path, base, additional) => {
 			const q = encodeURIComponent(JSON.stringify({ base, additional }));
 			return `${nodeUrl}${path}?q=${q}`;
@@ -15,12 +19,12 @@ jest.unstable_mockModule('../../src/utils', () => {
 		isAggregateTransactionDTO: jest.fn(dto => Boolean(dto.isAggregate)),
 		getUnresolvedIdsFromTransactionDTOs: jest.fn(() => ({
 			addresses: ['ADDR_ALIAS_1'],
-			mosaicIds: ['MOCK_MOS_ID'],
+			tokenIds: ['MOCK_MOS_ID'],
 			namespaceIds: ['NAMESPACE_ID']
 		})),
 		getUnresolvedIdsFromSymbolTransactions: jest.fn(() => ({
 			addresses: ['ADDR_ALIAS_2'],
-			mosaicIds: ['MOCK_MOS_ID_2'],
+			tokenIds: ['MOCK_MOS_ID_2'],
 			namespaceIds: ['NAMESPACE_ID_2']
 		})),
 		promiseAllSettled: jest.fn(promises => Promise.allSettled(promises)),
@@ -31,7 +35,8 @@ jest.unstable_mockModule('../../src/utils', () => {
 });
 jest.unstable_mockModule('wallet-common-core', () => ({
 	ApiError: class ApiError extends Error { },
-	NotFoundError: class NotFoundError extends Error { }
+	NotFoundError: class NotFoundError extends Error { },
+	constants: {}
 }));
 
 const { TransactionService } = await import('../../src/api/TransactionService');
@@ -55,8 +60,8 @@ describe('TransactionService', () => {
 			account: {
 				fetchAccountInfo: jest.fn()
 			},
-			mosaic: {
-				fetchMosaicInfos: jest.fn()
+			token: {
+				fetchTokenInfos: jest.fn()
 			},
 			namespace: {
 				fetchNamespaceNames: jest.fn(),
@@ -78,6 +83,7 @@ describe('TransactionService', () => {
 			const {
 				group,
 				pageNumber = 1,
+				cursor = null,
 				pageSize = 15,
 				order = 'desc',
 				filter,
@@ -117,11 +123,11 @@ describe('TransactionService', () => {
 				transactionService.fetchAccountTransactions(
 					networkProperties,
 					currentAccount,
-					{ group, pageNumber, pageSize, order, filter }
+					{ group, cursor, pageSize, order, filter }
 				);
 
 			// Act & Assert:
-			await runApiTest(mockMakeRequest, functionToTest, expectedCalls, expectedResult);
+			await runApiTest(mockMakeRequest, functionToTest, expectedCalls, { data: expectedResult, nextCursor: null });
 		};
 
 		it('builds search URL (no filters), fetches list and resolves DTOs', async () => {
@@ -215,15 +221,19 @@ describe('TransactionService', () => {
 		});
 	});
 
-	describe('fetchTransactionInfo', () => {
-		const runFetchTransactionInfoTest = async (config, expectedResult) => {
+	describe('fetchAccountTransaction', () => {
+		const runFetchAccountTransactionTest = async (config, expectedResult) => {
 			// Arrange:
 			const { group, hash, dtoResponse } = config;
-			const url = `${networkProperties.nodeUrl}/transactions/${group}/${hash}`;
-			const expectedCalls = [{ url, options: undefined, response: dtoResponse }];
+			const statusUrl = `${networkProperties.nodeUrl}/transactionStatus/${hash}`;
+			const transactionUrl = `${networkProperties.nodeUrl}/transactions/${group}/${hash}`;
+			const expectedCalls = [
+				{ url: statusUrl, options: undefined, response: { group } },
+				{ url: transactionUrl, options: undefined, response: dtoResponse }
+			];
 			jest.spyOn(transactionService, 'resolveTransactionDTOs').mockResolvedValueOnce([{ mapped: true }]);
 			const functionToTest = () =>
-				transactionService.fetchTransactionInfo(hash, { group, currentAccount, networkProperties });
+				transactionService.fetchAccountTransaction(networkProperties, currentAccount, hash);
 
 			// Act & Assert:
 			await runApiTest(mockMakeRequest, functionToTest, expectedCalls, expectedResult);
@@ -237,7 +247,7 @@ describe('TransactionService', () => {
 			const expectedResult = { mapped: true };
 
 			// Act & Assert:
-			await runFetchTransactionInfoTest({ group, hash, dtoResponse }, expectedResult);
+			await runFetchAccountTransactionTest({ group, hash, dtoResponse }, expectedResult);
 		});
 	});
 
@@ -355,7 +365,7 @@ describe('TransactionService', () => {
 		const runResolveTransactionDTOsTest = async config => {
 			// Arrange:
 			const { transactionDTOs } = config;
-			mockApi.mosaic.fetchMosaicInfos.mockResolvedValue(mosaicInfos);
+			mockApi.token.fetchTokenInfos.mockResolvedValue(tokenInfos);
 			mockApi.namespace.fetchNamespaceNames.mockResolvedValue(namespaceNames);
 			mockApi.namespace.resolveAddresses.mockResolvedValue({});
 
@@ -380,7 +390,7 @@ describe('TransactionService', () => {
 		const runResolveTransactionFromPayloadTest = async (config, expectedResult) => {
 			// Arrange:
 			const { payload, fillSignerPublickey } = config;
-			mockApi.mosaic.fetchMosaicInfos.mockResolvedValue(mosaicInfos);
+			mockApi.token.fetchTokenInfos.mockResolvedValue(tokenInfos);
 			mockApi.namespace.fetchNamespaceNames.mockResolvedValue(namespaceNames);
 			mockApi.namespace.resolveAddresses.mockResolvedValue({});
 
@@ -411,27 +421,51 @@ describe('TransactionService', () => {
 	});
 
 	describe('announceTransactionBundle', () => {
-		it('uses announceTransactionsSequentially with PARTIAL for MULTISIG_TRANSFER', async () => {
-			// Arrange:
-			const bundle = {
-				metadata: { type: TransactionBundleType.MULTISIG_TRANSFER },
-				transactions: [createSignedTransaction('p1', 'H1'), createSignedTransaction('p2', 'H2')]
-			};
-			const spySequential = jest
-				.spyOn(transactionService, 'announceTransactionsSequentially')
-				.mockResolvedValue();
+		const multisigBundleCases = [
+			{
+				description: 'announces MULTISIG_TRANSFER via sequential PARTIAL only, without re-announcing via DEFAULT',
+				bundleType: TransactionBundleType.MULTISIG_TRANSFER
+			},
+			{
+				description: 'announces MULTISIG_ACCOUNT_MODIFICATION via sequential PARTIAL only, without re-announcing via DEFAULT',
+				bundleType: TransactionBundleType.MULTISIG_ACCOUNT_MODIFICATION
+			},
+			{
+				description: 'announces MULTISIG_DELEGATED_HARVESTING via sequential PARTIAL only, without re-announcing via DEFAULT',
+				bundleType: TransactionBundleType.MULTISIG_DELEGATED_HARVESTING
+			}
+		];
 
-			// Act:
-			await transactionService.announceTransactionBundle(networkProperties, bundle);
+		const runAnnounceTransactionBundleMultisigTest = async (description, config) => {
+			it(description, async () => {
+				// Arrange:
+				const { bundleType } = config;
+				const bundle = {
+					metadata: { type: bundleType },
+					transactions: [createSignedTransaction('p1', 'H1'), createSignedTransaction('p2', 'H2')]
+				};
+				const spySequential = jest
+					.spyOn(transactionService, 'announceTransactionsSequentially')
+					.mockResolvedValue();
+				const spyAnnounce = jest
+					.spyOn(transactionService, 'announceTransaction')
+					.mockResolvedValue();
 
-			// Assert:
-			expect(spySequential).toHaveBeenCalledTimes(1);
-			expect(spySequential).toHaveBeenCalledWith(
-				networkProperties,
-				bundle.transactions,
-				TransactionAnnounceGroup.PARTIAL
-			);
-		});
+				// Act:
+				await transactionService.announceTransactionBundle(networkProperties, bundle);
+
+				// Assert:
+				expect(spySequential).toHaveBeenCalledTimes(1);
+				expect(spySequential).toHaveBeenCalledWith(
+					networkProperties,
+					bundle.transactions,
+					TransactionAnnounceGroup.PARTIAL
+				);
+				expect(spyAnnounce).not.toHaveBeenCalled();
+			});
+		};
+
+		multisigBundleCases.forEach(({ description, ...config }) => runAnnounceTransactionBundleMultisigTest(description, config));
 
 		it('announces each transaction with DEFAULT group when not multisig', async () => {
 			// Arrange:

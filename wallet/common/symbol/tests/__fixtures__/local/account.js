@@ -1,19 +1,18 @@
-import { mosaicInfos } from './mosaic';
+import { multiNameToken, nativeToken, supplyMutableToken } from './token';
 
-const mosaics = [
+const tokens = [
 	{
-		...mosaicInfos['72C0212E67A08BCE'],
-		name: mosaicInfos['72C0212E67A08BCE'].names[0],
+		...nativeToken,
+		name: nativeToken.names[0],
 		'amount': '7270485345.948776'
 	},
 	{
-		...mosaicInfos['0E2B031D9C83906D'],
-		name: mosaicInfos['0E2B031D9C83906D'].names[0],
+		...multiNameToken,
+		name: multiNameToken.names[0],
 		'amount': '4'
 	},
 	{
-		...mosaicInfos['78C3CDF0896248DB'],
-		name: '78C3CDF0896248DB',
+		...supplyMutableToken,
 		'amount': '0.54'
 	}
 ];
@@ -21,7 +20,7 @@ const mosaics = [
 export const accountInfoNonMultisig = {
 	'address': 'TAWGTICRU4V7XYY25WTSKCWGY5D3OVYLH2OABNQ',
 	'publicKey': 'F9214C919AB21E14385107FE17E1BE6B95D8598C8BD1413B951D65D76ABA1A6C',
-	mosaics,
+	tokens,
 	'balance': '7270485345.948776',
 	'importance': 6580746036116728,
 	'linkedKeys': {
@@ -38,7 +37,7 @@ export const accountInfoNonMultisig = {
 export const accountInfoMultisig = {
 	'address': 'TAWGTICRU4V7XYY25WTSKCWGY5D3OVYLH2OABNQ',
 	'publicKey': 'F9214C919AB21E14385107FE17E1BE6B95D8598C8BD1413B951D65D76ABA1A6C',
-	mosaics,
+	tokens,
 	'balance': '7270485345.948776',
 	'importance': 6580746036116728,
 	'linkedKeys': {
@@ -52,13 +51,15 @@ export const accountInfoMultisig = {
 		'TAKECYAYMTEZFI34GGQ3H2ERHMGH5VK6YNV7UMA',
 		'TCIJPF5OR3VGANQNOYMPEVQJ622UORYPAYODVJA'
 	],
-	'multisigAddresses': []
+	'multisigAddresses': [],
+	'minApproval': 1,
+	'minRemoval': 2
 };
 
 export const accountInfoCosigner = {
 	'address': 'TAWGTICRU4V7XYY25WTSKCWGY5D3OVYLH2OABNQ',
 	'publicKey': 'F9214C919AB21E14385107FE17E1BE6B95D8598C8BD1413B951D65D76ABA1A6C',
-	mosaics,
+	tokens,
 	'balance': '7270485345.948776',
 	'importance': 6580746036116728,
 	'linkedKeys': {
@@ -71,7 +72,9 @@ export const accountInfoCosigner = {
 	'cosignatories': [],
 	'multisigAddresses': [
 		'TAMYTGVH3UEVZRQSD64LGSMPKNTKMASOIDNYROI'
-	]
+	],
+	'minApproval': 0,
+	'minRemoval': 0
 };
 
 export const multisigInfo = {

@@ -1,4 +1,5 @@
-/** @typedef {import('./Mosaic').Mosaic} Mosaic */
+/** @typedef {import('./Token').Token} Token */
+/** @typedef {import('./Token').RawToken} RawToken */
 /** @typedef {import('./Namespace').Namespace} Namespace */
 /** @typedef {import('./Transaction').TransactionLocation} TransactionLocation */
 
@@ -39,8 +40,8 @@
  * @typedef {Object} BaseAccountInfo
  * @property {string} address - Account address.
  * @property {string} publicKey - Account public key.
- * @property {Mosaic[]} mosaics - Account owned mosaics.
- * @property {number} balance - Account native currency balance.
+ * @property {Array<Token | RawToken>} tokens - Account owned tokens.
+ * @property {string} balance - Account native currency balance.
  * @property {number} importance - Account importance score used in harvesting.
  * @property {LinkedKeys} linkedKeys - Linked public keys used in harvesting.
  */
@@ -58,7 +59,17 @@
  * @property {boolean} isMultisig - Whether the account is a multisig account.
  * @property {string[]} cosignatories - List of cosignatories.
  * @property {string[]} multisigAddresses - List of multisig addresses.
+ * @property {number} [minApproval] - Minimum number of cosignatories required for transaction approval.
+ * @property {number} [minRemoval] - Minimum number of cosignatories required for removal of cosignatories.
  * @property {Namespace[]} namespaces - Account created namespaces.
+ */
+
+/**
+ * Minimal account info required to build harvesting transactions.
+ * @typedef {Object} HarvesterAccountInfo
+ * @property {string} address - Account address.
+ * @property {string} publicKey - Account public key, used as the signer of the inner key-link transactions.
+ * @property {LinkedKeys} linkedKeys - Currently linked public keys, unlinked before re-linking.
  */
 
 /**

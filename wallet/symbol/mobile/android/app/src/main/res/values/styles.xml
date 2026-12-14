@@ -1,12 +1,32 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Splash screen dialog theme: fade-out on dismiss. -->
+    <style name="SplashScreenAnimation">
+        <item name="android:windowExitAnimation">@android:anim/fade_out</item>
+    </style>
+
+    <style name="SplashScreenTheme" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowAnimationStyle">@style/SplashScreenAnimation</item>
+        <item name="android:navigationBarColor">@color/navigation_bar</item>
+        <item name="android:windowLightStatusBar">@bool/is_light_theme</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">@bool/is_light_theme</item>
+    </style>
 
     <!-- Base application theme. -->
     <style name="AppTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
         <!-- Customize your theme here. -->
         <item name="android:editTextBackground">@drawable/rn_edit_text_material</item>
         <item name="android:windowSplashScreenBackground">@color/background</item>
-        <item name="android:navigationBarColor">#000000</item>
+        <item name="android:navigationBarColor">@color/navigation_bar</item>
         <item name="android:windowBackground">@color/background</item>
+        <item name="android:windowLightStatusBar">@bool/is_light_theme</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">@bool/is_light_theme</item>
+        <item name="android:textViewStyle">@style/Widget.App.TextView</item>
+    </style>
+
+    <!-- Text view style: line breaking by glyph advances, matching React Native text measurement. Remove when React Native includes https://github.com/react/react-native/pull/58280. -->
+    <style name="Widget.App.TextView" parent="Widget.AppCompat.TextView">
+        <item name="android:useBoundsForWidth" tools:targetApi="35">false</item>
     </style>
 
 </resources>

@@ -1,4 +1,5 @@
 import { ExternalAccountKeystore, MnemonicKeystore, WalletController } from '../../src';
+import { ControllerEventName, NetworkConnectionStatus } from '../../src/constants';
 import { cloneDeep } from '../../src/utils/helper';
 import { externalAccounts, externalKeystoreAccounts, networkIdentifiers, seedAccounts, walletAccounts } from '../fixtures/wallet';
 import { defaultState, filledState } from '../fixtures/wallet-controller-state';
@@ -19,7 +20,8 @@ const defaultParameters = {
 			fetchAccountInfo: jest.fn().mockResolvedValue(null)
 		},
 		transaction: {
-			fetchAccountTransactions: jest.fn().mockResolvedValue([]),
+			fetchAccountTransactions: jest.fn().mockResolvedValue({ data: [], nextCursor: null }),
+			fetchAccountTransaction: jest.fn().mockResolvedValue(),
 			fetchTransactionStatus: jest.fn().mockResolvedValue({}),
 			announceTransaction: jest.fn().mockResolvedValue(),
 			announceTransactionBundle: jest.fn().mockResolvedValue()
@@ -432,7 +434,7 @@ describe('WalletController', () => {
 			expect(walletController._state.walletAccounts).toStrictEqual(expectedWalletAccounts);
 			if (shouldRemoveFromExternalKeystore) {
 				expect(walletController._keystores.external.removeAccount)
-					.toHaveBeenCalledWith(accountToRemove.networkIdentifier, accountToRemove.publicKey, password);
+					.toHaveBeenCalledWith(accountToRemove.publicKey, accountToRemove.networkIdentifier, password);
 			} else {
 				expect(walletController._keystores.external.removeAccount)
 					.not.toHaveBeenCalled();
@@ -583,7 +585,7 @@ describe('WalletController', () => {
 			const updatedAccountTransactions = updatedWalletTransactions[networkIdentifier][accountPublicKey];
 			const expectedConfig = {
 				group: options.group || 'confirmed',
-				pageNumber: options.pageNumber || 1,
+				cursor: options.cursor ?? null,
 				pageSize: options.pageSize || 15,
 				filter: options.filter || {}
 			};
@@ -591,24 +593,25 @@ describe('WalletController', () => {
 				.mockResolvedValue(walletController._state.latestTransactions);
 			jest.spyOn(walletController._persistentStorageRepository, 'setLatestTransactions')
 				.mockResolvedValue();
+			const expectedReturnedPageByApi = { data: expectedReturnedTransactionsByApi, nextCursor: 'next-cursor' };
 			jest.spyOn(walletController._api.transaction, 'fetchAccountTransactions')
-				.mockResolvedValue(expectedReturnedTransactionsByApi);
+				.mockResolvedValue(expectedReturnedPageByApi);
 
 			// Act:
-			const returnedTransactions = await walletController.fetchAccountTransactions(options);
+			const returnedPage = await walletController.fetchAccountTransactions(options);
 
 			// Assert:
 			if (shouldCacheTransactions) {
 				expect(walletController._persistentStorageRepository.setLatestTransactions).toHaveBeenCalledWith(updatedWalletTransactions);
 				expect(walletController._state.latestTransactions).toStrictEqual(updatedWalletTransactions);
 				expect(walletController.currentAccountLatestTransactions).toStrictEqual(updatedAccountTransactions);
-				expect(returnedTransactions).toStrictEqual(updatedAccountTransactions);
+				expect(returnedPage).toStrictEqual(expectedReturnedPageByApi);
 			}
 			else {
 				expect(walletController._persistentStorageRepository.setLatestTransactions).not.toHaveBeenCalled();
 				expect(walletController._state.latestTransactions).toStrictEqual(initialWalletTransactions);
 				expect(walletController.currentAccountLatestTransactions).toStrictEqual(initialAccountTransactions);
-				expect(returnedTransactions).toStrictEqual(updatedAccountTransactions);
+				expect(returnedPage).toStrictEqual(expectedReturnedPageByApi);
 			}
 
 			expect(walletController._api.transaction.fetchAccountTransactions)
@@ -642,9 +645,9 @@ describe('WalletController', () => {
 			await runFetchTransactionsTest(options, shouldCacheTransactions);
 		});
 
-		it('returns transactions without caching them when page number is not 1', async () => {
+		it('returns transactions without caching them when the page is requested with a cursor', async () => {
 			// Arrange:
-			const options = { pageNumber: 2 };
+			const options = { cursor: 'page-cursor' };
 			const shouldCacheTransactions = false;
 
 			// Act & Assert:
@@ -658,24 +661,40 @@ describe('WalletController', () => {
 				controllerMethodName: 'fetchTransactionStatus',
 				controllerMethodArguments: ['hash-123'],
 				apiNamespaceName: 'transaction',
-				apiMethodName: 'fetchTransactionStatus'
+				apiMethodName: 'fetchTransactionStatus',
+				createApiMethodArgs: wc => [wc.networkProperties, 'hash-123', wc.currentAccount]
+			},
+			{
+				controllerMethodName: 'fetchAccountTransaction',
+				controllerMethodArguments: ['hash-123'],
+				apiNamespaceName: 'transaction',
+				apiMethodName: 'fetchAccountTransaction',
+				createApiMethodArgs: wc => [wc.networkProperties, wc.currentAccount, 'hash-123']
 			},
 			{
 				controllerMethodName: 'announceSignedTransaction',
 				controllerMethodArguments: ['signed-transaction-object', 'group'],
 				apiNamespaceName: 'transaction',
-				apiMethodName: 'announceTransaction'
+				apiMethodName: 'announceTransaction',
+				createApiMethodArgs: wc => [wc.networkProperties, 'signed-transaction-object', 'group']
 			},
 			{
 				controllerMethodName: 'announceSignedTransactionBundle',
 				controllerMethodArguments: ['signed-transaction-bundle-object', 'group'],
 				apiNamespaceName: 'transaction',
-				apiMethodName: 'announceTransactionBundle'
+				apiMethodName: 'announceTransactionBundle',
+				createApiMethodArgs: wc => [wc.networkProperties, 'signed-transaction-bundle-object', 'group']
 			}
 		];
 		const runNetworkApiProxyTests = async config => {
 			// Arrange:
-			const { controllerMethodName, controllerMethodArguments, apiNamespaceName, apiMethodName } = config;
+			const {
+				controllerMethodName,
+				controllerMethodArguments,
+				apiNamespaceName,
+				apiMethodName,
+				createApiMethodArgs
+			} = config;
 			describe(`${controllerMethodName}()`, () => {
 				it(`calls api.${apiNamespaceName}.${apiMethodName}() with correct arguments`, async () => {
 					walletController._state = cloneDeep(filledState);
@@ -689,7 +708,7 @@ describe('WalletController', () => {
 					// Assert:
 					expect(result).toStrictEqual(expectedReturnValue);
 					expect(walletController._api[apiNamespaceName][apiMethodName])
-						.toHaveBeenCalledWith(walletController._state.networkProperties, ...controllerMethodArguments);
+						.toHaveBeenCalledWith(...createApiMethodArgs(walletController));
 				});
 			});
 		};
@@ -760,7 +779,7 @@ describe('WalletController', () => {
 				controllerMethodArguments: ['transaction'],
 				keystoreMethodName: 'cosignTransaction',
 				createKeystoreMethodArgs: walletController =>
-					['transaction', walletController.currentAccount]
+					[walletController.networkProperties, 'transaction', walletController.currentAccount]
 			},
 			{
 				controllerMethodName: 'encryptMessage',
@@ -843,6 +862,63 @@ describe('WalletController', () => {
 			// Assert:
 			expect(walletController._networkManager.runConnectionJob).toHaveBeenCalledTimes(1);
 		});
+
+		it('commits networkProperties before emitting NETWORK_CONNECTED', async () => {
+			// Arrange:
+			const nodeUrl = 'http://testnet-node1';
+			const networkInfo = { networkIdentifier: walletController.networkIdentifier, nodeUrl, chainHeight: 100 };
+			walletController._api.network.fetchNetworkInfo.mockResolvedValue(networkInfo);
+
+			let stateAtConnectedEvent;
+			walletController.on(ControllerEventName.NETWORK_CONNECTED, () => {
+				stateAtConnectedEvent = {
+					nodeUrl: walletController.networkProperties.nodeUrl,
+					isNetworkConnectionReady: walletController.isNetworkConnectionReady
+				};
+			});
+
+			// Act:
+			await walletController._networkManager.fetchNetworkProperties(nodeUrl);
+
+			// Assert:
+			expect(stateAtConnectedEvent).toStrictEqual({ nodeUrl, isNetworkConnectionReady: true });
+		});
+	});
+
+	describe('isNetworkConnectionReady', () => {
+		const runIsNetworkConnectionReadyTest = (description, networkStatus, expectedResult) => {
+			it(description, () => {
+				// Arrange:
+				walletController._state.networkStatus = networkStatus;
+
+				// Act:
+				const result = walletController.isNetworkConnectionReady;
+
+				// Assert:
+				expect(result).toBe(expectedResult);
+			});
+		};
+
+		runIsNetworkConnectionReadyTest(
+			'returns true when the network is connected',
+			NetworkConnectionStatus.CONNECTED,
+			true
+		);
+		runIsNetworkConnectionReadyTest(
+			'returns false when the network connection is initial',
+			NetworkConnectionStatus.INITIAL,
+			false
+		);
+		runIsNetworkConnectionReadyTest(
+			'returns false when the network is connecting',
+			NetworkConnectionStatus.CONNECTING,
+			false
+		);
+		runIsNetworkConnectionReadyTest(
+			'returns false when there is no internet connection',
+			NetworkConnectionStatus.NO_INTERNET,
+			false
+		);
 	});
 
 	describe('selectNetwork()', () => {

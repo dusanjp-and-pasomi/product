@@ -1,14 +1,12 @@
-/* eslint-disable max-len */
 export const accountPageResponse = [
 	{
 		address: 'NANEPSBUVE5NLYXCTP52LK3YAOSZUAIVOAD4FGSV',
 		balance: 2014883839.88001,
 		cosignatories: null,
 		cosignatoryOf: null,
-		harvestRemoteStatus: 'INACTIVE',
-		harvestStatus: 'LOCKED',
-		harvestedBlocks: 0,
-		harvestedFees: 0,
+		isHarvestingActive: true,
+		harvestedBlocks: 10,
+		harvestedFees: 100,
 		height: 4109488,
 		importance: '0.21075431784224505',
 		minCosignatories: null,
@@ -16,11 +14,11 @@ export const accountPageResponse = [
 			{
 				namespace_name: 'nem.xem',
 				creator: 'NBBF4PC4RUB7HRKCCVDWFLILUUAO2HRETM34OCQZ',
-				quantity: 2014883839.88001
+				amount: 2014883839.88001
 			}
 		],
 		publicKey: '63D2E7B4F5479B0BF67AC34B0656F4A265B039CE66BF6CA9BDD7C196365D8E23',
-		remarks: null,
+		remark: null,
 		remoteAddress: null,
 		vestedBalance: 1976248388.92861
 	},
@@ -29,8 +27,7 @@ export const accountPageResponse = [
 		balance: 55692075.379926,
 		cosignatories: null,
 		cosignatoryOf: null,
-		harvestRemoteStatus: 'INACTIVE',
-		harvestStatus: 'LOCKED',
+		isHarvestingActive: false,
 		harvestedBlocks: 0,
 		harvestedFees: 0,
 		height: 3464293,
@@ -40,11 +37,11 @@ export const accountPageResponse = [
 			{
 				namespace_name: 'nem.xem',
 				creator: 'NBBF4PC4RUB7HRKCCVDWFLILUUAO2HRETM34OCQZ',
-				quantity: 55692075.379926
+				amount: 55692075.379926
 			}
 		],
 		publicKey: 'A47BF27A383D184C0630214E355EECF0859FEED161E1750E1AB9B624A874CE25',
-		remarks: null,
+		remark: null,
 		remoteAddress: null,
 		vestedBalance: 47667842.689628
 	},
@@ -57,8 +54,7 @@ export const accountPageResponse = [
 			'NCRXYHZL5EKK4MH6NQK4I3HSHIITXSJHIHJVFCOL'
 		],
 		cosignatoryOf: null,
-		harvestRemoteStatus: 'INACTIVE',
-		harvestStatus: 'LOCKED',
+		isHarvestingActive: false,
 		harvestedBlocks: 0,
 		harvestedFees: 0,
 		height: 2790264,
@@ -68,16 +64,16 @@ export const accountPageResponse = [
 			{
 				namespace_name: 'nem.xem',
 				creator: 'NBBF4PC4RUB7HRKCCVDWFLILUUAO2HRETM34OCQZ',
-				quantity: 311173592.240664
+				amount: 311173592.240664
 			},
 			{
 				namespace_name: 'asset.ch0459804891b',
 				creator: 'NAXF4PC4RUB7HRKCCVDWFLILUUAO2HRETM34OCQZ',
-				quantity: 4000000
+				amount: 4000000
 			}
 		],
 		publicKey: '299052827E844957710D15FE848B931294907F4B840367873E226A73F9DA1386',
-		remarks: null,
+		remark: null,
 		remoteAddress: null,
 		vestedBalance: 309678959.414188
 	},
@@ -91,8 +87,7 @@ export const accountPageResponse = [
 			'NAZCF4PGMGX2RMXNNPUFJXTCANHKSHV5D45WK23C'
 		],
 		cosignatoryOf: null,
-		harvestRemoteStatus: 'INACTIVE',
-		harvestStatus: 'LOCKED',
+		isHarvestingActive: false,
 		harvestedBlocks: 0,
 		harvestedFees: 0,
 		height: 1606019,
@@ -101,21 +96,21 @@ export const accountPageResponse = [
 		mosaics: [
 			{
 				namespace_name: 'd.usd',
-				quantity: 4200
+				amount: 4200
 			},
 			{
 				namespace_name: 'nem.xem',
 				creator: 'NBBF4PC4RUB7HRKCCVDWFLILUUAO2HRETM34OCQZ',
-				quantity: 656267445.651187
+				amount: 656267445.651187
 			},
 			{
 				namespace_name: 'asset.ch0459804891b',
 				creator: 'NAXF4PC4RUB7HRKCCVDWFLILUUAO2HRETM34OCQZ',
-				quantity: 44000000
+				amount: 44000000
 			}
 		],
 		publicKey: '75F1CF09EEFF5E2376C5929D8EA9D8DA171AC5C718655560EBEB6353343045BD',
-		remarks: null,
+		remark: null,
 		remoteAddress: null,
 		vestedBalance: 656023166.883842
 	},
@@ -124,8 +119,7 @@ export const accountPageResponse = [
 		balance: 58820555.132005,
 		cosignatories: null,
 		cosignatoryOf: ['NCZ2SZ7ZZXZJOLCAOSNGWKS2ICCEY7DDDXE6TL2O'],
-		harvestRemoteStatus: 'INACTIVE',
-		harvestStatus: 'LOCKED',
+		isHarvestingActive: false,
 		harvestedBlocks: 0,
 		harvestedFees: 0,
 		height: 1831946,
@@ -134,21 +128,21 @@ export const accountPageResponse = [
 		mosaics: [
 			{
 				namespace_name: 'd.usd',
-				quantity: 2100
+				amount: 2100
 			},
 			{
 				namespace_name: 'asset.ch0459804891b',
 				creator: 'NAXF4PC4RUB7HRKCCVDWFLILUUAO2HRETM34OCQZ',
-				quantity: 23000000
+				amount: 23000000
 			},
 			{
 				namespace_name: 'nem.xem',
 				creator: 'NBBF4PC4RUB7HRKCCVDWFLILUUAO2HRETM34OCQZ',
-				quantity: 58820555.132005
+				amount: 58820555.132005
 			}
 		],
 		publicKey: '94A4F3B28CD7A8BCB2D756ED29E04EC5191147235605E998AA17F93C407F6645',
-		remarks: null,
+		remark: null,
 		remoteAddress: null,
 		vestedBalance: 58820555.132005
 	},
@@ -161,8 +155,7 @@ export const accountPageResponse = [
 			'NCAPTAINBA3SP52OC6GSALBXUMJSRRJXALP4TFA2'
 		],
 		cosignatoryOf: null,
-		harvestRemoteStatus: 'INACTIVE',
-		harvestStatus: 'LOCKED',
+		isHarvestingActive: false,
 		harvestedBlocks: 0,
 		harvestedFees: 0,
 		height: 3463450,
@@ -172,16 +165,16 @@ export const accountPageResponse = [
 			{
 				namespace_name: 'nem.xem',
 				creator: 'NBBF4PC4RUB7HRKCCVDWFLILUUAO2HRETM34OCQZ',
-				quantity: 2420611957.02233
+				amount: 2420611957.02233
 			},
 			{
 				namespace_name: 'asset.ch0459804891b',
 				creator: 'NAXF4PC4RUB7HRKCCVDWFLILUUAO2HRETM34OCQZ',
-				quantity: 2000000
+				amount: 2000000
 			}
 		],
 		publicKey: 'DEE852011049D890E97DD4F1D4D7F76824C16854578DADA9918BF943FBF5CC13',
-		remarks: null,
+		remark: null,
 		remoteAddress: null,
 		vestedBalance: 2420611957.02233
 	},
@@ -190,8 +183,7 @@ export const accountPageResponse = [
 		balance: 404352001.1,
 		cosignatories: null,
 		cosignatoryOf: null,
-		harvestRemoteStatus: 'INACTIVE',
-		harvestStatus: 'LOCKED',
+		isHarvestingActive: false,
 		harvestedBlocks: 0,
 		harvestedFees: 0,
 		height: 3683863,
@@ -201,11 +193,11 @@ export const accountPageResponse = [
 			{
 				namespace_name: 'nem.xem',
 				creator: 'NBBF4PC4RUB7HRKCCVDWFLILUUAO2HRETM34OCQZ',
-				quantity: 404352001.1
+				amount: 404352001.1
 			}
 		],
 		publicKey: null,
-		remarks: null,
+		remark: null,
 		remoteAddress: null,
 		vestedBalance: 404352001.1
 	},
@@ -214,8 +206,7 @@ export const accountPageResponse = [
 		balance: 52865318.484075,
 		cosignatories: ['NANGHZNOAFIKE5QTGOLWP66I2SPJSYLRXY63EODH', 'NAEF6OBWJLW3CBM7U6QVCDRS4XAKBIC4VWACEGVL'],
 		cosignatoryOf: null,
-		harvestRemoteStatus: 'INACTIVE',
-		harvestStatus: 'LOCKED',
+		isHarvestingActive: false,
 		harvestedBlocks: 0,
 		harvestedFees: 0,
 		height: 1394833,
@@ -224,25 +215,25 @@ export const accountPageResponse = [
 		mosaics: [
 			{
 				namespace_name: 'pundix.npxs',
-				quantity: 11788.788832
+				amount: 11788.788832
 			},
 			{
 				namespace_name: 'nem.xem',
 				creator: 'NBBF4PC4RUB7HRKCCVDWFLILUUAO2HRETM34OCQZ',
-				quantity: 52865318.484075
+				amount: 52865318.484075
 			},
 			{
 				namespace_name: 'prover.proof',
-				quantity: 0.05
+				amount: 0.05
 			},
 			{
 				namespace_name: 'asset.ch0459804891b',
 				creator: 'NAXF4PC4RUB7HRKCCVDWFLILUUAO2HRETM34OCQZ',
-				quantity: 2000000
+				amount: 2000000
 			}
 		],
 		publicKey: 'DC688C1D4BA7BA64109B3EEFA936171084DD5375FF9645D0F63A5F23FE0DA4B7',
-		remarks: null,
+		remark: null,
 		remoteAddress: null,
 		vestedBalance: 41354396.865779
 	},
@@ -251,8 +242,7 @@ export const accountPageResponse = [
 		balance: 374786609.434,
 		cosignatories: null,
 		cosignatoryOf: null,
-		harvestRemoteStatus: 'INACTIVE',
-		harvestStatus: 'LOCKED',
+		isHarvestingActive: false,
 		harvestedBlocks: 0,
 		harvestedFees: 0,
 		height: 3759981,
@@ -262,11 +252,11 @@ export const accountPageResponse = [
 			{
 				namespace_name: 'nem.xem',
 				creator: 'NBBF4PC4RUB7HRKCCVDWFLILUUAO2HRETM34OCQZ',
-				quantity: 374786609.434
+				amount: 374786609.434
 			}
 		],
 		publicKey: '3D265614B8C92A63871C3413949ED803A80E1DE4FB960D7BB30D44AE7B5E3C79',
-		remarks: null,
+		remark: null,
 		remoteAddress: null,
 		vestedBalance: 374786609.398084
 	},
@@ -275,8 +265,7 @@ export const accountPageResponse = [
 		balance: 486417141.635,
 		cosignatories: null,
 		cosignatoryOf: null,
-		harvestRemoteStatus: 'INACTIVE',
-		harvestStatus: 'LOCKED',
+		isHarvestingActive: false,
 		harvestedBlocks: 0,
 		harvestedFees: 0,
 		height: 2138752,
@@ -286,16 +275,16 @@ export const accountPageResponse = [
 			{
 				namespace_name: 'asset.ch0459804891b',
 				creator: 'NAXF4PC4RUB7HRKCCVDWFLILUUAO2HRETM34OCQZ',
-				quantity: 2000000
+				amount: 2000000
 			},
 			{
 				namespace_name: 'nem.xem',
 				creator: 'NBBF4PC4RUB7HRKCCVDWFLILUUAO2HRETM34OCQZ',
-				quantity: 486417141.635
+				amount: 486417141.635
 			}
 		],
 		publicKey: 'A6BDD40A571C87BA43260AA904BDD6CF02F121B5EB9885A8C008725558CFE2E5',
-		remarks: null,
+		remark: null,
 		remoteAddress: null,
 		vestedBalance: 463794056.513013
 	}
@@ -304,7 +293,8 @@ export const accountPageResponse = [
 export const accountPageResult = {
 	data: [
 		{
-			remoteAddress: null,
+			linkedAddress: null,
+			mainAddress: null,
 			address: 'NANEPSBUVE5NLYXCTP52LK3YAOSZUAIVOAD4FGSV',
 			publicKey: '63D2E7B4F5479B0BF67AC34B0656F4A265B039CE66BF6CA9BDD7C196365D8E23',
 			description: null,
@@ -319,17 +309,18 @@ export const accountPageResult = {
 				}
 			],
 			importance: 21.075431784224506,
-			harvestedBlocks: null,
-			harvestedFees: null,
+			harvestedBlocks: 10,
+			harvestedFees: 100,
 			height: 4109488,
 			minCosignatories: 0,
 			cosignatoryOf: [],
 			cosignatories: [],
 			isMultisig: false,
-			isHarvestingActive: false
+			isHarvestingActive: true
 		},
 		{
-			remoteAddress: null,
+			linkedAddress: null,
+			mainAddress: null,
 			address: 'NAXB67KOXSIDPNGTOJA35MTNCK4AHB6JE2MJRER7',
 			publicKey: 'A47BF27A383D184C0630214E355EECF0859FEED161E1750E1AB9B624A874CE25',
 			description: null,
@@ -354,7 +345,8 @@ export const accountPageResult = {
 			isHarvestingActive: false
 		},
 		{
-			remoteAddress: null,
+			linkedAddress: null,
+			mainAddress: null,
 			address: 'NAXF4PC4RUB7HRKCCVDWFLILUUAO2HRETM34OCQZ',
 			publicKey: '299052827E844957710D15FE848B931294907F4B840367873E226A73F9DA1386',
 			description: null,
@@ -389,7 +381,8 @@ export const accountPageResult = {
 			isHarvestingActive: false
 		},
 		{
-			remoteAddress: null,
+			linkedAddress: null,
+			mainAddress: null,
 			address: 'NA2P5F6DHPZMUJMKR2E2HNBFHDQVC3YRYNPFEH3V',
 			publicKey: '75F1CF09EEFF5E2376C5929D8EA9D8DA171AC5C718655560EBEB6353343045BD',
 			description: null,
@@ -431,7 +424,8 @@ export const accountPageResult = {
 			isHarvestingActive: false
 		},
 		{
-			remoteAddress: null,
+			linkedAddress: null,
+			mainAddress: null,
 			address: 'NCES7OKBYZRCSTSNRX45H6E67J6OXABKNT6IRD2P',
 			publicKey: '94A4F3B28CD7A8BCB2D756ED29E04EC5191147235605E998AA17F93C407F6645',
 			description: null,
@@ -468,7 +462,8 @@ export const accountPageResult = {
 			isHarvestingActive: false
 		},
 		{
-			remoteAddress: null,
+			linkedAddress: null,
+			mainAddress: null,
 			address: 'NCHESTYVD2P6P646AMY7WSNG73PCPZDUQNSD6JAK',
 			publicKey: 'DEE852011049D890E97DD4F1D4D7F76824C16854578DADA9918BF943FBF5CC13',
 			description: null,
@@ -503,7 +498,8 @@ export const accountPageResult = {
 			isHarvestingActive: false
 		},
 		{
-			remoteAddress: null,
+			linkedAddress: null,
+			mainAddress: null,
 			address: 'NCT7LUEQJI3W5BELZVD7SLNUTZEKX4XAEVTRTYQZ',
 			publicKey: null,
 			description: null,
@@ -528,7 +524,8 @@ export const accountPageResult = {
 			isHarvestingActive: false
 		},
 		{
-			remoteAddress: null,
+			linkedAddress: null,
+			mainAddress: null,
 			address: 'NCYAVMNQOZ3MZETEBD34ACMAX3S57WUSWAZWY3DW',
 			publicKey: 'DC688C1D4BA7BA64109B3EEFA936171084DD5375FF9645D0F63A5F23FE0DA4B7',
 			description: null,
@@ -571,7 +568,8 @@ export const accountPageResult = {
 			isHarvestingActive: false
 		},
 		{
-			remoteAddress: null,
+			linkedAddress: null,
+			mainAddress: null,
 			address: 'NCZX5HSEAPW4APQIWMADPUXP3EKMLFDDWYACWS3J',
 			publicKey: '3D265614B8C92A63871C3413949ED803A80E1DE4FB960D7BB30D44AE7B5E3C79',
 			description: null,
@@ -596,7 +594,8 @@ export const accountPageResult = {
 			isHarvestingActive: false
 		},
 		{
-			remoteAddress: null,
+			linkedAddress: null,
+			mainAddress: null,
 			address: 'NDHEJKXY6YK7JGRFQT2L7P3O5VMUGR4BWKQNVXXQ',
 			publicKey: 'A6BDD40A571C87BA43260AA904BDD6CF02F121B5EB9885A8C008725558CFE2E5',
 			description: null,
@@ -625,6 +624,39 @@ export const accountPageResult = {
 			cosignatories: [],
 			isMultisig: false,
 			isHarvestingActive: false
+		}
+	],
+	pageNumber: 2
+};
+
+export const accountHarvestedBlockPageResponse = [
+	{
+		height: 4695085,
+		timestamp: '2024-03-30 01:06:25',
+		amount: 0.25,
+		type: 'harvesting'
+	},
+	{
+		height: 4695080,
+		timestamp: '2024-03-30 00:59:22',
+		amount: 0.1,
+		type: 'harvesting'
+	}
+];
+
+export const accountHarvestedBlockPageResult = {
+	data: [
+		{
+			height: 4695085,
+			timestamp: '2024-03-30 01:06:25',
+			amount: 0.25,
+			type: 'harvesting'
+		},
+		{
+			height: 4695080,
+			timestamp: '2024-03-30 00:59:22',
+			amount: 0.1,
+			type: 'harvesting'
 		}
 	],
 	pageNumber: 2
@@ -686,14 +718,15 @@ export const accountPageMosaicFilterResponse = [
 export const accountPageMosaicFilterResult = {
 	data: [
 		{
-			remoteAddress: null,
+			linkedAddress: null,
+			mainAddress: null,
 			address: 'NCHESTYVD2P6P646AMY7WSNG73PCPZDUQNSD6JAK',
 			publicKey: null,
 			description: null,
 			balance: 2420611957.02233,
 			vestedBalance: 0,
 			mosaics: [],
-			importance: null,
+			importance: 0,
 			harvestedBlocks: null,
 			harvestedFees: null,
 			height: null,
@@ -704,14 +737,15 @@ export const accountPageMosaicFilterResult = {
 			isHarvestingActive: false
 		},
 		{
-			remoteAddress: null,
+			linkedAddress: null,
+			mainAddress: null,
 			address: 'NANEPSBUVE5NLYXCTP52LK3YAOSZUAIVOAD4FGSV',
 			publicKey: null,
 			description: null,
 			balance: 2014883839.88001,
 			vestedBalance: 0,
 			mosaics: [],
-			importance: null,
+			importance: 0,
 			harvestedBlocks: null,
 			harvestedFees: null,
 			height: null,
@@ -722,14 +756,15 @@ export const accountPageMosaicFilterResult = {
 			isHarvestingActive: false
 		},
 		{
-			remoteAddress: null,
+			linkedAddress: null,
+			mainAddress: null,
 			address: 'NA2P5F6DHPZMUJMKR2E2HNBFHDQVC3YRYNPFEH3V',
 			publicKey: null,
 			description: null,
 			balance: 656267445.651187,
 			vestedBalance: 0,
 			mosaics: [],
-			importance: null,
+			importance: 0,
 			harvestedBlocks: null,
 			harvestedFees: null,
 			height: null,
@@ -740,14 +775,15 @@ export const accountPageMosaicFilterResult = {
 			isHarvestingActive: false
 		},
 		{
-			remoteAddress: null,
+			linkedAddress: null,
+			mainAddress: null,
 			address: 'NDHEJKXY6YK7JGRFQT2L7P3O5VMUGR4BWKQNVXXQ',
 			publicKey: null,
 			description: null,
 			balance: 486417141.635,
 			vestedBalance: 0,
 			mosaics: [],
-			importance: null,
+			importance: 0,
 			harvestedBlocks: null,
 			harvestedFees: null,
 			height: null,
@@ -758,14 +794,15 @@ export const accountPageMosaicFilterResult = {
 			isHarvestingActive: false
 		},
 		{
-			remoteAddress: null,
+			linkedAddress: null,
+			mainAddress: null,
 			address: 'NCT7LUEQJI3W5BELZVD7SLNUTZEKX4XAEVTRTYQZ',
 			publicKey: null,
 			description: null,
 			balance: 404352001.1,
 			vestedBalance: 0,
 			mosaics: [],
-			importance: null,
+			importance: 0,
 			harvestedBlocks: null,
 			harvestedFees: null,
 			height: null,
@@ -776,14 +813,15 @@ export const accountPageMosaicFilterResult = {
 			isHarvestingActive: false
 		},
 		{
-			remoteAddress: null,
+			linkedAddress: null,
+			mainAddress: null,
 			address: 'NCZX5HSEAPW4APQIWMADPUXP3EKMLFDDWYACWS3J',
 			publicKey: null,
 			description: null,
 			balance: 374786609.434,
 			vestedBalance: 0,
 			mosaics: [],
-			importance: null,
+			importance: 0,
 			harvestedBlocks: null,
 			harvestedFees: null,
 			height: null,
@@ -794,14 +832,15 @@ export const accountPageMosaicFilterResult = {
 			isHarvestingActive: false
 		},
 		{
-			remoteAddress: null,
+			linkedAddress: null,
+			mainAddress: null,
 			address: 'NAXF4PC4RUB7HRKCCVDWFLILUUAO2HRETM34OCQZ',
 			publicKey: null,
 			description: null,
 			balance: 311173592.240664,
 			vestedBalance: 0,
 			mosaics: [],
-			importance: null,
+			importance: 0,
 			harvestedBlocks: null,
 			harvestedFees: null,
 			height: null,
@@ -812,14 +851,15 @@ export const accountPageMosaicFilterResult = {
 			isHarvestingActive: false
 		},
 		{
-			remoteAddress: null,
+			linkedAddress: null,
+			mainAddress: null,
 			address: 'NCES7OKBYZRCSTSNRX45H6E67J6OXABKNT6IRD2P',
 			publicKey: null,
 			description: null,
 			balance: 58820555.132005,
 			vestedBalance: 0,
 			mosaics: [],
-			importance: null,
+			importance: 0,
 			harvestedBlocks: null,
 			harvestedFees: null,
 			height: null,
@@ -830,14 +870,15 @@ export const accountPageMosaicFilterResult = {
 			isHarvestingActive: false
 		},
 		{
-			remoteAddress: null,
+			linkedAddress: null,
+			mainAddress: null,
 			address: 'NAXB67KOXSIDPNGTOJA35MTNCK4AHB6JE2MJRER7',
 			publicKey: null,
 			description: null,
 			balance: 55692075.379926,
 			vestedBalance: 0,
 			mosaics: [],
-			importance: null,
+			importance: 0,
 			harvestedBlocks: null,
 			harvestedFees: null,
 			height: null,
@@ -848,14 +889,15 @@ export const accountPageMosaicFilterResult = {
 			isHarvestingActive: false
 		},
 		{
-			remoteAddress: null,
+			linkedAddress: null,
+			mainAddress: null,
 			address: 'NCYAVMNQOZ3MZETEBD34ACMAX3S57WUSWAZWY3DW',
 			publicKey: null,
 			description: null,
 			balance: 52865318.484075,
 			vestedBalance: 0,
 			mosaics: [],
-			importance: null,
+			importance: 0,
 			harvestedBlocks: null,
 			harvestedFees: null,
 			height: null,
@@ -874,8 +916,7 @@ export const accountInfoResponse = {
 	balance: 539.527798,
 	cosignatories: null,
 	cosignatoryOf: null,
-	harvestRemoteStatus: 'INACTIVE',
-	harvestStatus: 'LOCKED',
+	isHarvestingActive: false,
 	harvestedBlocks: 0,
 	harvestedFees: 0,
 	height: 4661022,
@@ -885,22 +926,23 @@ export const accountInfoResponse = {
 		{
 			namespace_name: 'nem.xem',
 			creator: 'NAXF4PC4RUB7HRKCCVDWFLILUUAO2HRETM34OCQZ',
-			quantity: 539.527798
+			amount: 539.527798
 		},
 		{
 			namespace_name: 'holo.watacoin',
 			creator: 'NDQXKN6REQRVT4WE6WIU2FXQLTJFEHKK5ITD2ZSV',
-			quantity: 10000000
+			amount: 10000000
 		}
 	],
 	publicKey: '019B4EDDAEFA086A328EB907ECBC5ED0EABD6BBB6F3BA25B22A310CB5917A808',
-	remarks: 'Description text',
+	remark: 'Description text',
 	remoteAddress: null,
 	vestedBalance: 0
 };
 
 export const accountInfoResult = {
-	remoteAddress: null,
+	linkedAddress: null,
+	mainAddress: null,
 	address: 'NDQXKN6REQRVT4WE6WIU2FXQLTJFEHKK5ITD2ZSV',
 	publicKey: '019B4EDDAEFA086A328EB907ECBC5ED0EABD6BBB6F3BA25B22A310CB5917A808',
 	description: 'Description text',

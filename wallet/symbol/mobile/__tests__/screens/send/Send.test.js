@@ -19,19 +19,25 @@ const PRICE = 0.05;
 
 const SCREEN_TEXT = {
 	// Screen content
-	textTitle: 'form_transfer_title',
-	textDescription: 's_send_description',
-	textMultisigDescription: 's_send_multisig_description',
+	textTitle: 'screen_send_title_intro',
+	textDescription: 'screen_send_description_intro',
 
 	// Input labels
-	inputRecipientLabel: 'form_transfer_input_recipient',
-	inputMosaicLabel: 'form_transfer_input_mosaic',
-	inputAmountLabel: 'form_transfer_input_amount',
-	inputMessageLabel: 'form_transfer_input_message',
-	inputSenderLabel: 'input_sender',
+	inputRecipientLabel: 'inputLabel_recipient',
+	inputTokenLabel: 'inputLabel_token',
+	inputAmountLabel: 'inputLabel_amount',
+	inputMessageLabel: 'inputLabel_message',
+
+	// Sender selector tabs
+	senderTabCurrentAccount: 'component_selectTransactionSender_tab_currentAccount',
+	senderTabMultisigAccount: 'component_selectTransactionSender_tab_multisigAccount',
+
+	// Token names
+	textNativeTokenDisplay: 'Symbol • XYM',
+	textCustomTokenDisplay: 'Testnet Symbol Token 1',
 
 	// Checkbox
-	checkboxEncrypted: 'form_transfer_input_encrypted',
+	checkboxEncrypted: 'inputLabel_encrypted',
 
 	// Buttons
 	buttonSend: 'button_send'
@@ -82,7 +88,6 @@ const regularAccountInfo = AccountInfoFixtureBuilder
 	.override({
 		address: currentAccount.address,
 		publicKey: currentAccount.publicKey,
-		mosaics: TOKEN_LIST,
 		tokens: TOKEN_LIST,
 		isMultisig: false,
 		cosignatories: [],
@@ -95,11 +100,20 @@ const cosignatoryAccountInfo = AccountInfoFixtureBuilder
 	.override({
 		address: currentAccount.address,
 		publicKey: currentAccount.publicKey,
-		mosaics: TOKEN_LIST,
 		tokens: TOKEN_LIST,
 		isMultisig: false,
 		cosignatories: [],
 		multisigAddresses: [multisigAccount.address]
+	})
+	.build();
+
+const multisigAccountInfo = AccountInfoFixtureBuilder
+	.createEmpty(CHAIN_NAME, NETWORK_IDENTIFIER)
+	.override({
+		address: multisigAccount.address,
+		publicKey: multisigAccount.publicKey,
+		balance: '5000000',
+		isMultisig: true
 	})
 	.build();
 
@@ -144,15 +158,9 @@ const createMockTransferModule = (overrides = {}) => ({
 	...overrides
 });
 
-const createMockNetworkApi = (overrides = {}) => ({
-	account: {
-		fetchAccountInfo: jest.fn().mockResolvedValue({
-			mosaics: TOKEN_LIST,
-			tokens: TOKEN_LIST,
-			publicKey: currentAccount.publicKey
-		}),
-		...overrides.account
-	},
+const createMockMultisigModule = (overrides = {}) => ({
+	multisigAccounts: [],
+	fetchData: jest.fn().mockResolvedValue([]),
 	...overrides
 });
 
@@ -171,16 +179,17 @@ const mockWalletControllerConfigured = (overrides = {}) => {
 		isStateReady: overrides.isStateReady ?? true,
 		isWalletReady: overrides.isWalletReady ?? true,
 		isNetworkConnectionReady: overrides.isNetworkConnectionReady ?? true,
-		modules: {
-			addressBook: createMockAddressBook(overrides.addressBook),
-			transfer: createMockTransferModule(overrides.transfer)
-		},
-		networkApi: createMockNetworkApi(overrides.networkApi),
 		signTransactionBundle: jest.fn().mockResolvedValue({
 			transactions: [{ hash: 'mockHash' }]
 		}),
 		announceSignedTransactionBundle: jest.fn().mockResolvedValue({}),
-		...overrides
+		...overrides,
+		modules: {
+			addressBook: createMockAddressBook(overrides.addressBook),
+			transfer: createMockTransferModule(overrides.transfer),
+			multisig: createMockMultisigModule(overrides.multisig),
+			...overrides.modules
+		}
 	});
 };
 
@@ -197,16 +206,8 @@ const createRouteProps = (overrides = {}) => ({
 
 // Transaction Fees Mock
 
-const mockTransactionFees = (data = TRANSACTION_FEES, isLoading = false) => {
-	jest.spyOn(hooks, 'useTransactionFees').mockReturnValue({
-		data,
-		isLoading,
-		call: jest.fn()
-	});
-};
-
-const mockDebounce = () => {
-	jest.spyOn(hooks, 'useDebounce').mockImplementation(callback => callback);
+const mockTransactionFees = (data = TRANSACTION_FEES, isReady = true) => {
+	jest.spyOn(hooks, 'useTransactionFees').mockReturnValue({ data, isReady });
 };
 
 describe('screens/send/Send', () => {
@@ -215,7 +216,6 @@ describe('screens/send/Send', () => {
 		jest.clearAllMocks();
 		mockLocalization();
 		mockTransactionFees(null, false);
-		mockDebounce();
 	});
 
 	afterEach(() => {
@@ -231,7 +231,7 @@ describe('screens/send/Send', () => {
 				SCREEN_TEXT.textTitle,
 				SCREEN_TEXT.textDescription,
 				SCREEN_TEXT.inputRecipientLabel,
-				SCREEN_TEXT.inputMosaicLabel,
+				SCREEN_TEXT.inputTokenLabel,
 				SCREEN_TEXT.inputAmountLabel,
 				SCREEN_TEXT.inputMessageLabel,
 				SCREEN_TEXT.checkboxEncrypted,
@@ -302,10 +302,11 @@ describe('screens/send/Send', () => {
 	});
 
 	describe('multisig account', () => {
-		it('shows sender dropdown when account is cosignatory of multisig', async () => {
+		it('shows sender tab selector when account is cosignatory of multisig', async () => {
 			// Arrange:
 			mockWalletControllerConfigured({
-				currentAccountInfo: cosignatoryAccountInfo
+				currentAccountInfo: cosignatoryAccountInfo,
+				multisig: { multisigAccounts: [multisigAccountInfo] }
 			});
 			const props = createRouteProps();
 
@@ -314,11 +315,11 @@ describe('screens/send/Send', () => {
 			await screenTester.waitForTimer();
 
 			// Assert:
-			screenTester.expectText([SCREEN_TEXT.textMultisigDescription]);
+			screenTester.expectText([SCREEN_TEXT.senderTabCurrentAccount, SCREEN_TEXT.senderTabMultisigAccount]);
 			screenTester.expectText([currentAccount.name]);
 		});
 
-		it('does not show sender dropdown for regular account', async () => {
+		it('does not show sender tab selector for regular account', async () => {
 			// Arrange:
 			mockWalletControllerConfigured({
 				currentAccountInfo: regularAccountInfo
@@ -330,8 +331,66 @@ describe('screens/send/Send', () => {
 			await screenTester.waitForTimer();
 
 			// Assert:
-			screenTester.notExpectText([SCREEN_TEXT.textMultisigDescription]);
-			screenTester.notExpectText([SCREEN_TEXT.inputSenderLabel]);
+			screenTester.notExpectText([SCREEN_TEXT.senderTabCurrentAccount, SCREEN_TEXT.senderTabMultisigAccount]);
+			screenTester.expectText([currentAccount.name]);
+		});
+
+		it('renders without crashing on a chain that has no multisig module', async () => {
+			// Arrange:
+			mockWalletControllerConfigured({
+				chainName: 'ethereum',
+				currentAccountInfo: regularAccountInfo,
+				modules: { multisig: undefined }
+			});
+			const props = createRouteProps({ chainName: 'ethereum' });
+
+			// Act:
+			const screenTester = new ScreenTester(Send, props);
+			await screenTester.waitForTimer();
+
+			// Assert:
+			screenTester.expectText([currentAccount.name]);
+			screenTester.notExpectText([SCREEN_TEXT.senderTabCurrentAccount, SCREEN_TEXT.senderTabMultisigAccount]);
+		});
+	});
+
+	describe('token selection on sender change', () => {
+		const runTokenSelectionTest = (description, config, expected) => {
+			it(description, async () => {
+				// Arrange:
+				mockWalletControllerConfigured({
+					currentAccountInfo: cosignatoryAccountInfo,
+					multisig: { multisigAccounts: [{ ...multisigAccountInfo, tokens: config.multisigAccountTokens }] }
+				});
+				const props = createRouteProps({ tokenId: customToken.id });
+
+				// Act:
+				const screenTester = new ScreenTester(Send, props);
+				await screenTester.waitForTimer(); // complete the initial load
+				screenTester.pressButton(SCREEN_TEXT.senderTabMultisigAccount);
+				await screenTester.waitForTimer(); // open the sender dropdown
+				screenTester.pressButton(multisigAccount.address);
+
+				// Assert:
+				screenTester.expectText([expected.displayedName]);
+			});
+		};
+
+		const tokenSelectionTests = [
+			{
+				description: 'keeps the selected token when the multisig account owns it',
+				config: { multisigAccountTokens: [nativeToken, customToken] },
+				expected: { displayedName: SCREEN_TEXT.textCustomTokenDisplay }
+			},
+			{
+				description: 'selects the first token when the multisig account does not own the selected token',
+				config: { multisigAccountTokens: [nativeToken] },
+				expected: { displayedName: SCREEN_TEXT.textNativeTokenDisplay }
+			}
+		];
+
+		tokenSelectionTests.forEach(test => {
+			runTokenSelectionTest(test.description, test.config, test.expected);
 		});
 	});
 
@@ -433,8 +492,7 @@ describe('screens/send/Send', () => {
 				mockWalletControllerConfigured({
 					isNetworkConnectionReady: config.isNetworkConnectionReady ?? true
 				});
-				if (config.transactionFees)
-					mockTransactionFees(config.transactionFees, false);
+				mockTransactionFees(config.transactionFees, config.isFeesReady);
 
 				const props = createRouteProps(config.routeParams ?? {});
 
@@ -456,6 +514,7 @@ describe('screens/send/Send', () => {
 				config: {
 					isNetworkConnectionReady: false,
 					transactionFees: TRANSACTION_FEES,
+					isFeesReady: true,
 					routeParams: { recipientAddress: recipientAccount.address, amount: '1' }
 				},
 				expected: { isDisabled: true }
@@ -465,6 +524,17 @@ describe('screens/send/Send', () => {
 				config: {
 					isNetworkConnectionReady: true,
 					transactionFees: null,
+					isFeesReady: false,
+					routeParams: { recipientAddress: recipientAccount.address, amount: '1' }
+				},
+				expected: { isDisabled: true }
+			},
+			{
+				description: 'send button is disabled when transaction fees are not ready',
+				config: {
+					isNetworkConnectionReady: true,
+					transactionFees: TRANSACTION_FEES,
+					isFeesReady: false,
 					routeParams: { recipientAddress: recipientAccount.address, amount: '1' }
 				},
 				expected: { isDisabled: true }
@@ -474,6 +544,7 @@ describe('screens/send/Send', () => {
 				config: {
 					isNetworkConnectionReady: true,
 					transactionFees: TRANSACTION_FEES,
+					isFeesReady: true,
 					routeParams: { recipientAddress: '', amount: '1' }
 				},
 				expected: { isDisabled: true }
@@ -497,7 +568,7 @@ describe('screens/send/Send', () => {
 					})
 				}
 			});
-			mockTransactionFees(TRANSACTION_FEES, false);
+			mockTransactionFees(TRANSACTION_FEES, true);
 			mockPasscode();
 			mockRouter();
 
@@ -527,7 +598,7 @@ describe('screens/send/Send', () => {
 					})
 				}
 			});
-			mockTransactionFees(TRANSACTION_FEES, false);
+			mockTransactionFees(TRANSACTION_FEES, true);
 			mockPasscode();
 			mockRouter();
 

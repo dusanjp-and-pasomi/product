@@ -24,6 +24,12 @@ coverage:
         flags:
           - explorer-nodewatch
 
+      explorer-puller:
+        target: auto
+        threshold: 1%
+        flags:
+          - explorer-puller
+
       explorer-rest:
         target: auto
         threshold: 1%
@@ -78,11 +84,23 @@ coverage:
         flags:
           - wallet-common-ethereum
 
+      wallet-common-nem:
+        target: auto
+        threshold: 1%
+        flags:
+          - wallet-common-nem
+
       wallet-common-symbol:
         target: auto
         threshold: 1%
         flags:
           - wallet-common-symbol
+
+      wallet-common-transport:
+        target: auto
+        threshold: 1%
+        flags:
+          - wallet-common-transport
 
       wallet-symbol-mobile:
         target: auto
@@ -162,9 +180,19 @@ flags:
       - wallet/common/ethereum
     carryforward: true
 
+  wallet-common-nem:
+    paths:
+      - wallet/common/nem
+    carryforward: true
+
   wallet-common-symbol:
     paths:
       - wallet/common/symbol
+    carryforward: true
+
+  wallet-common-transport:
+    paths:
+      - wallet/common/transport
     carryforward: true
 
   wallet-symbol-mobile:

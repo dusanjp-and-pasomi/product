@@ -1,4 +1,4 @@
-import { copyToClipboard, createPageHref, handleNavigationItemClick } from '@/utils/client';
+import { copyToClipboard, createAssetURL, createPageHref, handleNavigationItemClick } from '@/app/utils/client';
 
 describe('utils/client', () => {
 	describe('copyToClipboard', () => {
@@ -35,7 +35,7 @@ describe('utils/client', () => {
 			// Assert:
 			expect(document.execCommand).toHaveBeenCalledWith('copy');
 			expect(document.body.removeChild).toHaveBeenCalledTimes(1);
-			expect(document.body.appendChild).toBeCalledWith(expect.objectContaining({
+			expect(document.body.appendChild).toHaveBeenCalledWith(expect.objectContaining({
 				value: textToCopy
 			}));
 		});
@@ -237,6 +237,35 @@ describe('utils/client', () => {
 
 			// Act + Assert:
 			runHandleNavigationItemClickTest(isNavigationDisabled, onClick, shouldCallOnClick, shouldCallPreventDefault);
+		});
+	});
+
+	describe('createAssetURL', () => {
+		const activeVariant = process.env.NEXT_PUBLIC_EXPLORER_VARIANT;
+		const runCreateAssetURLTest = (url, expectedResult) => {
+			// Act:
+			const result = createAssetURL(url);
+
+			// Assert:
+			expect(result).toBe(expectedResult);
+		};
+
+		it('prefixes an image path with the active variant', () => {
+			// Arrange:
+			const url = '/images/logo.png';
+			const expectedResult = `/${activeVariant}/images/logo.png`;
+
+			// Act + Assert:
+			runCreateAssetURLTest(url, expectedResult);
+		});
+
+		it('prefixes a root asset with the active variant', () => {
+			// Arrange:
+			const url = '/favicon.ico';
+			const expectedResult = `/${activeVariant}/favicon.ico`;
+
+			// Act + Assert:
+			runCreateAssetURLTest(url, expectedResult);
 		});
 	});
 });

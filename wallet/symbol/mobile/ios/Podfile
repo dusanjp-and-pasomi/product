@@ -14,7 +14,8 @@ if linkage != nil
   use_frameworks! :linkage => linkage.to_sym
 end
 
-target 'SymbolMobileWallet' do
+# One app target per brand; both share the same pods.
+abstract_target 'App' do
   config = use_native_modules!
 
   use_react_native!(
@@ -23,6 +24,12 @@ target 'SymbolMobileWallet' do
     :app_path => "#{Pod::Config.instance.installation_root}/.."
   )
 
+  target 'SymbolMobileWallet' do
+  end
+
+  target 'NemMobileWallet' do
+  end
+
   post_install do |installer|
     react_native_post_install(
       installer,
@@ -30,5 +37,15 @@ target 'SymbolMobileWallet' do
       :mac_catalyst_enabled => false,
       # :ccache_enabled => true
     )
+
+    # Xcode rejects deployment targets below iOS 15, but some pods
+    # (e.g. RNCAsyncStorage resource bundles) still declare older ones.
+    installer.pods_project.targets.each do |target|
+      target.build_configurations.each do |config|
+        if config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'].to_f < min_ios_version_supported.to_f
+          config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = min_ios_version_supported
+        end
+      end
+    end
   end
 end

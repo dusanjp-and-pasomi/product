@@ -1,6 +1,7 @@
 const createAlias = () => {
 	const alias = {
-		'@/app': './src',
+		'@/app': './src/main',
+		'@/contract': './src/contract',
 		'symbol-sdk/symbol': './node_modules/symbol-sdk/src/symbol/index.js'
 	};
 
@@ -19,6 +20,7 @@ const config = {
 			require.resolve('babel-plugin-module-resolver'),
 			{
 				root: ['./'],
+				extensions: ['.js', '.jsx', '.ts', '.json'],
 				alias: createAlias()
 			}
 		]

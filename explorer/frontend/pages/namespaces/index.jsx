@@ -1,13 +1,13 @@
-import { fetchChainHight } from '@/api/blocks';
-import { fetchNamespacePage } from '@/api/namespaces';
-import ItemNamespaceMobile from '@/components/ItemNamespaceMobile';
-import Section from '@/components/Section';
-import Table from '@/components/Table';
-import ValueAccount from '@/components/ValueAccount';
-import ValueBlockHeight from '@/components/ValueBlockHeight';
-import ValueLabel from '@/components/ValueLabel';
-import styles from '@/styles/pages/Home.module.scss';
-import { createExpirationLabel, createPageHref, useAsyncCall, usePagination } from '@/utils';
+import { fetchChainHight } from '@/app/api/blocks';
+import { fetchNamespacePage } from '@/app/api/namespaces';
+import ItemNamespaceMobile from '@/app/components/ItemNamespaceMobile';
+import Section from '@/app/components/Section';
+import Table from '@/app/components/Table';
+import ValueAccount from '@/app/components/ValueAccount';
+import ValueBlockHeight from '@/app/components/ValueBlockHeight';
+import ValueLabel from '@/app/components/ValueLabel';
+import styles from '@/app/styles/pages/Home.module.scss';
+import { createExpirationLabel, createPageHref, useAsyncCall, usePagination } from '@/app/utils';
 import Head from 'next/head';
 import Link from 'next/link';
 import { useTranslation } from 'next-i18next';
@@ -26,14 +26,14 @@ export const getServerSideProps = async ({ locale }) => {
 
 const Blocks = ({ namespaces }) => {
 	const { t } = useTranslation();
-	const { requestNextPage, data, isLoading, pageNumber, isLastPage, isError } = usePagination(fetchNamespacePage, namespaces);
+	const { requestNextPage, data, isLoading, isLastPage, isError } = usePagination(fetchNamespacePage, namespaces);
 	const chainHeight = useAsyncCall(fetchChainHight, 0);
 
 	const tableColumns = [
 		{
 			key: 'name',
 			size: '20rem',
-			renderValue: value => <Link href={createPageHref('namespaces', value)}>{value}</Link>
+			renderValue: (value, row) => <Link href={createPageHref('namespaces', row.id)}>{value}</Link>
 		},
 		{
 			key: 'subNamespaceCount',
@@ -62,7 +62,7 @@ const Blocks = ({ namespaces }) => {
 		{
 			key: 'expirationHeight',
 			size: '10rem',
-			renderValue: value => value
+			renderValue: (value, row) => row.isUnlimitedDuration ? t('value_neverExpired') : value
 		}
 	];
 

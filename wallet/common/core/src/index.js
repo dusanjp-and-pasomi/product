@@ -6,9 +6,9 @@ import { ExternalAccountKeystore } from './lib/keystore/ExternalAccountKeystore'
 import { MnemonicKeystore } from './lib/keystore/MnemonicKeystore';
 // Storage
 import { StorageInterface } from './lib/storage/StorageInterface';
+import { PersistentStorageRepository } from './lib/storage/PersistentStorageRepository';
 // Modules
 import { AddressBookModule } from './lib/modules/AddressBookModule';
-import { BridgeModule } from './lib/modules/BridgeModule';
 import { LocalizationModule } from './lib/modules/LocalizationModule';
 import { MarketModule } from './lib/modules/MarketModule';
 // Utils
@@ -19,7 +19,7 @@ import {
 	relativeToAbsoluteAmount, 
 	safeOperationWithRelativeAmounts 
 } from './utils/convert';
-import { createNetworkMap } from './utils/network';
+import { cloneNetworkArrayMap, cloneNetworkObjectMap, createNetworkMap } from './utils/network';
 // Constants
 import * as constants from './constants';
 // Errors
@@ -37,8 +37,12 @@ import {
 } from './error/NetworkError';
 import { SdkError } from './error/SdkError';
 import { WalletError } from './error/WalletError';
+// Cache
+import { RequestCache } from './lib/cache/RequestCache';
+import { createJrpcCacheEntry, createUrlCacheEntry } from './lib/cache/entry';
 // Other
-import { BridgeManager } from './lib/bridge/BridgeManager';
+import { BridgePairManager } from './lib/bridge/BridgePairManager';
+import { SwapWorkflowManager } from './lib/bridge/SwapWorkflowManager';
 import { TransactionBundle } from './lib/models/TransactionBundle';
 
 
@@ -47,15 +51,17 @@ export {
 	MnemonicKeystore,
 	ExternalAccountKeystore,
 	StorageInterface,
+	PersistentStorageRepository,
 	absoluteToRelativeAmount,
 	relativeToAbsoluteAmount,
 	safeOperationWithRelativeAmounts,
 	base32ToHex, 
 	hexToBase32,
 	createNetworkMap,
+	cloneNetworkArrayMap,
+	cloneNetworkObjectMap,
 	constants,
 	AddressBookModule,
-	BridgeModule,
 	LocalizationModule,
 	MarketModule,
 
@@ -72,6 +78,11 @@ export {
 	SdkError,
 	WalletError,
 
-	BridgeManager,
+	RequestCache,
+	createUrlCacheEntry,
+	createJrpcCacheEntry,
+
+	BridgePairManager,
+	SwapWorkflowManager,
 	TransactionBundle
 };

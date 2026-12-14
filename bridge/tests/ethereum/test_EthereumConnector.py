@@ -1,3 +1,4 @@
+import re
 from collections import namedtuple
 
 import pytest
@@ -18,7 +19,10 @@ SignedTransaction = namedtuple('SignedTransaction', ['raw_transaction'])
 
 @pytest.fixture
 async def server(aiohttp_client):
-	return await create_simple_ethereum_client(aiohttp_client)
+	return await create_simple_ethereum_client(
+		aiohttp_client,
+		{'0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045': 2 * 10 ** 18},
+		{'0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045': 0x123456})
 
 
 # pylint: disable=invalid-name
@@ -189,6 +193,50 @@ async def test_can_query_nonce_with_custom_block_identifier(server):  # pylint: 
 # endregion
 
 
+# region native_balance
+
+async def _assert_can_query_native_balance(server, block_identifier, expected_block_identifier):
+	# pylint: disable=redefined-outer-name
+	# Arrange:
+	connector = EthereumConnector(server.make_url(''))
+
+	# Act:
+	balance = await connector.native_balance(
+		EthereumAddress('0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045'),
+		*([block_identifier] if block_identifier else []))
+
+	# Assert:
+	assert [f'{server.make_url("")}/'] == server.mock.urls
+	assert [
+		make_rpc_request_json('eth_getBalance', [
+			'0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045',
+			expected_block_identifier
+		])
+	] == server.mock.request_json_payloads
+	assert 2 * 10 ** 18 == balance
+
+
+async def test_can_query_native_balance(server):  # pylint: disable=redefined-outer-name
+	await _assert_can_query_native_balance(server, None, 'latest')
+
+
+async def test_can_query_native_balance_with_custom_block_identifier(server):  # pylint: disable=redefined-outer-name
+	await _assert_can_query_native_balance(server, 0xAABBCC, '0xAABBCC')
+
+
+async def test_native_balance_of_unknown_account_is_zero(server):  # pylint: disable=redefined-outer-name
+	# Arrange:
+	connector = EthereumConnector(server.make_url(''))
+
+	# Act:
+	balance = await connector.native_balance(EthereumAddress('0x67b1d87101671b127f5f8714789C7192f7ad340e'))
+
+	# Assert:
+	assert 0 == balance
+
+# endregion
+
+
 # region token_precision
 
 async def _assert_can_query_token_precision(server, block_identifier, expected_block_identifier):  # pylint: disable=redefined-outer-name
@@ -338,8 +386,13 @@ async def _assert_can_query_incoming_transactions(server, start_id, expected_sta
 		*([start_id] if start_id else []))
 
 	# Assert:
-	assert [f'{server.make_url("")}/'] == server.mock.urls
+	additional_expected_request_json_payloads = []
+	if start_id is None:
+		additional_expected_request_json_payloads = [make_rpc_request_json('eth_blockNumber', [])]
+
+	assert [f'{server.make_url("")}/'] * (1 + len(additional_expected_request_json_payloads)) == server.mock.urls
 	assert [
+		*additional_expected_request_json_payloads,
 		make_rpc_request_json('ots_searchTransactionsBefore', ['0xB668a7Cdc62108fAC00F65E1690591B67A1eF7c9', expected_start_id, 25])
 	] == server.mock.request_json_payloads
 
@@ -355,8 +408,8 @@ async def _assert_can_query_incoming_transactions(server, start_id, expected_sta
 	] == transactions
 
 
-async def test_can_query_incoming_transactions_from_beginning(server):  # pylint: disable=redefined-outer-name
-	await _assert_can_query_incoming_transactions(server, None, 0)
+async def test_can_query_incoming_transactions_with_autodetected_start_id(server):  # pylint: disable=redefined-outer-name
+	await _assert_can_query_incoming_transactions(server, None, 0xAB124)
 
 
 async def test_can_query_incoming_transactions_with_custom_start_id(server):  # pylint: disable=redefined-outer-name
@@ -391,28 +444,60 @@ async def test_can_announce_transaction_success(server):  # pylint: disable=rede
 	] == server.mock.request_json_payloads
 
 
-async def test_cannot_announce_transaction_with_error(server):  # pylint: disable=redefined-outer-name
+async def _assert_cannot_announce_transaction_with_error(
+	server,
+	simulate_announce_error,
+	expected_exception_class,
+	expected_error_message=None
+):  # pylint: disable=redefined-outer-name
 	# Arrange:
-	server.mock.simulate_announce_error = True
+	server.mock.simulate_announce_error = simulate_announce_error
 
 	connector = EthereumConnector(server.make_url(''))
 	transaction = {'signature': SignedTransaction(HexBytes(EXAMPLE_TRANSACTION_SIGNING_PAYLOAD_HEX))}
 
 	# Act + Assert:
-	with pytest.raises(NodeException, match='eth_sendRawTransaction RPC call failed: INTERNAL_ERROR: IntrinsicGas'):
+	expected_message = re.escape(f'eth_sendRawTransaction RPC call failed: {expected_error_message or simulate_announce_error}')
+	with pytest.raises(expected_exception_class, match=expected_message):
 		await connector.announce_transaction(transaction)
+
+
+async def test_cannot_announce_transaction_with_error(server):  # pylint: disable=redefined-outer-name
+	await _assert_cannot_announce_transaction_with_error(server, True, NodeException, 'INTERNAL_ERROR: IntrinsicGas')
 
 
 async def test_cannot_announce_transaction_with_error_insufficient_balance(server):  # pylint: disable=redefined-outer-name
-	# Arrange:
-	server.mock.simulate_announce_error = 'execution reverted: ERC20: transfer amount exceeds balance'
+	# ERC-20 revert, the token balance is too low
+	await _assert_cannot_announce_transaction_with_error(
+		server,
+		'execution reverted: ERC20: transfer amount exceeds balance',
+		InsufficientBalanceException)
 
-	connector = EthereumConnector(server.make_url(''))
-	transaction = {'signature': SignedTransaction(HexBytes(EXAMPLE_TRANSACTION_SIGNING_PAYLOAD_HEX))}
 
-	# Act + Assert:
-	with pytest.raises(InsufficientBalanceException, match=f'eth_sendRawTransaction RPC call failed: {server.mock.simulate_announce_error}'):
-		await connector.announce_transaction(transaction)
+async def test_cannot_announce_transaction_with_error_insufficient_funds(server):  # pylint: disable=redefined-outer-name
+	# sender cannot cover gas * price + value
+	await _assert_cannot_announce_transaction_with_error(
+		server,
+		'insufficient funds for gas * price + value: balance 0, tx cost 87181950000000, overshot 1',
+		InsufficientBalanceException)
+
+
+async def test_cannot_announce_transaction_with_error_insufficient_funds_capitalized(server):
+	# pylint: disable=redefined-outer-name
+	# some node implementations capitalize the message
+	await _assert_cannot_announce_transaction_with_error(
+		server,
+		'Insufficient funds for gas * price + value',
+		InsufficientBalanceException)
+
+
+async def test_cannot_announce_transaction_with_error_insufficient_funds_short(server):
+	# pylint: disable=redefined-outer-name
+	# erigon reports a short reason instead of the full go-ethereum message
+	await _assert_cannot_announce_transaction_with_error(
+		server,
+		'INTERNAL_ERROR: insufficient funds',
+		InsufficientBalanceException)
 
 
 async def test_cannot_announce_transaction_to_syncing_node(server):  # pylint: disable=redefined-outer-name

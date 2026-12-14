@@ -25,6 +25,11 @@ import { StorageInterface } from '../storage/StorageInterface';
 /** @typedef {import('../../types/ProtocolNetworkApi').ProtocolNetworkApi} ProtocolNetworkApi */
 /** @typedef {import('../../types/ProtocolWalletSdk').ProtocolWalletSdk} ProtocolWalletSdk */
 /** @typedef {import('../../types/Transaction').Transaction} Transaction */
+/** @typedef {import('../../types/SearchCriteria').PageCursor} PageCursor */
+/**
+ * @template T
+ * @typedef {import('../../types/SearchCriteria').Page<T>} Page
+ */
 /** @typedef {import('../../types/Logger').Logger} Logger */
 
 const STORAGE_ROOT_SCOPE = 'wallet';
@@ -473,8 +478,11 @@ export class WalletController {
 
 		// Select first account
 		const currentAccount = walletAccounts[this._state.networkIdentifier][0];
+		const account = await this.selectAccount(currentAccount.publicKey);
 
-		return this.selectAccount(currentAccount.publicKey);
+		this._emit(ControllerEventName.WALLET_CREATE);
+
+		return account;
 	};
 
 	/**
@@ -591,7 +599,7 @@ export class WalletController {
 		if (isExternalAccount) {
 			// Remove account from the keystore
 			const keystore = this.#accessKeystore(WalletAccountType.EXTERNAL);
-			await keystore.removeAccount(networkIdentifier, publicKey, password);
+			await keystore.removeAccount(publicKey, networkIdentifier, password);
 		}
 
 		// Load existing accounts from persistent storage
@@ -703,27 +711,28 @@ export class WalletController {
 	 * Fetch current account transactions
 	 * @param {object} options - fetch options
 	 * @param {string} options.group - 'confirmed', 'unconfirmed' or 'partial'
-	 * @param {number} options.pageNumber - page number
+	 * @param {PageCursor|null} options.cursor - page number (or cursor pagination value) to fetch. When empty fetches the first page.
 	 * @param {number} options.pageSize - page size
 	 * @param {object} options.filter - filter object
-	 * @returns {Promise<Array>} - a promise that resolves to the list of transactions
+	 * @returns {Promise<Page<Transaction>>} - a promise that resolves to the page of transactions
 	 */
 	fetchAccountTransactions = async (options = {}) => {
-		const { group = TransactionGroup.CONFIRMED, pageNumber = 1, pageSize = 15, filter = {} } = options;
+		const { group = TransactionGroup.CONFIRMED, cursor = null, pageSize = 15, filter = {} } = options;
 		const { networkIdentifier, networkProperties } = this._state;
 		const { publicKey } = this.currentAccount;
 
 		// Fetch transactions from chain
-		const transactions = await this._api.transaction.fetchAccountTransactions(networkProperties, this.currentAccount, {
+		const transactionPage = await this._api.transaction.fetchAccountTransactions(networkProperties, this.currentAccount, {
 			group,
 			filter,
-			pageNumber,
+			cursor,
 			pageSize
 		});
 
 		// Cache transactions for current account
 		const isFilterActivated = filter && Object.keys(filter).length > 0;
-		if (!isFilterActivated && group === TransactionGroup.CONFIRMED && pageNumber === 1) {
+		const isFirstPage = cursor === null;
+		if (!isFilterActivated && group === TransactionGroup.CONFIRMED && isFirstPage) {
 			const latestTransactionsOrNull = await this._persistentStorageRepository.getLatestTransactions();
 			const defaultState = createDefaultState(this.networkIdentifiers, this.#createDefaultNetworkProperties);
 			const latestTransactions = cloneNetworkObjectMap(
@@ -731,7 +740,7 @@ export class WalletController {
 				this.networkIdentifiers,
 				defaultState.latestTransactions
 			);
-			latestTransactions[networkIdentifier][publicKey] = transactions;
+			latestTransactions[networkIdentifier][publicKey] = transactionPage.data;
 
 			await this._persistentStorageRepository.setLatestTransactions(latestTransactions);
 			this.#setState(() => {
@@ -739,7 +748,7 @@ export class WalletController {
 			});
 		}
 
-		return transactions;
+		return transactionPage;
 	};
 
 	/**
@@ -750,7 +759,18 @@ export class WalletController {
 	fetchTransactionStatus = async transactionHash => {
 		const { networkProperties } = this._state;
 
-		return this._api.transaction.fetchTransactionStatus(networkProperties, transactionHash);
+		return this._api.transaction.fetchTransactionStatus(networkProperties, transactionHash, this.currentAccount);
+	};
+
+	/**
+	 * Fetch transaction info by transaction hash
+	 * @param {string} transactionHash - transaction hash
+	 * @returns {Promise<Transaction>} - transaction info object
+	 */
+	fetchAccountTransaction = async transactionHash => {
+		const { networkProperties } = this._state;
+
+		return this._api.transaction.fetchAccountTransaction(networkProperties, this.currentAccount, transactionHash);
 	};
 
 	/**
@@ -803,7 +823,7 @@ export class WalletController {
 	cosignTransaction = async transaction => {
 		const keystore = this.#accessKeystore(this.currentAccount.accountType);
 
-		return keystore.cosignTransaction(transaction, this.currentAccount);
+		return keystore.cosignTransaction(this.networkProperties, transaction, this.currentAccount);
 	};
 
 	/**
@@ -938,12 +958,12 @@ export class WalletController {
 	 * @private
 	 */
 	_handleNetworkPropertiesUpdate = async networkProperties => {
-		await this._persistentStorageRepository.setNetworkProperties(networkProperties);
 		this.#setState(() => {
 			this._state.networkProperties = networkProperties;
 		});
-
 		this._emit(ControllerEventName.NETWORK_PROPERTIES_CHANGE, networkProperties);
+
+		await this._persistentStorageRepository.setNetworkProperties(networkProperties);
 	};
 
 	/**

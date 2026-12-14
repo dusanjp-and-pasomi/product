@@ -18,7 +18,7 @@ const CHAIN_NAME = 'ethereum';
 const NETWORK_IDENTIFIER = 'testnet';
 const MOCK_PRIVATE_KEY = 'mockPrivateKey123456789';
 const TOKEN_ETH_AMOUNT = '2.5';
-const TOKEN_WXYM_AMOUNT = '1000';
+const TOKEN_BXYM_AMOUNT = '1000';
 
 // Screen Text
 
@@ -28,23 +28,23 @@ const SCREEN_TEXT = {
 	textFieldAddress: 'fieldTitle_address',
 
 	// Section titles
-	textTokensTitle: 's_bridge_tokens_title',
+	textTokensTitle: 'screen_bridge_title_tokens',
 
 	// Token display names
-	displayNameTokenWxym: 'Wrapped XYM • wXYM',
+	displayNameTokenBxym: 'Bridged XYM • bXYM',
 	displayNameTokenEth: 'Ether • ETH',
 
 	// Buttons
-	buttonSendTransaction: 'button_sendTransferTransaction',
+	buttonSendTransaction: 'button_send',
 	buttonOpenExplorer: 'button_openTransactionInExplorer',
 	buttonRevealPrivateKey: 'button_revealPrivateKey',
 	buttonRemoveAccount: 'button_removeAccount',
 	buttonConfirm: 'button_confirm',
 
 	// Dialogs
-	dialogSensitiveTitle: 'dialog_sensitive',
+	dialogSensitiveTitle: 'dialog_sensitiveInformation_title',
 	dialogRemoveAccountTitle: 'dialog_removeAccount_title',
-	dialogRemoveAccountBody: 'dialog_removeAccount_body'
+	dialogRemoveAccountBody: 'dialog_removeAccount_description'
 };
 
 // Account Fixtures
@@ -66,16 +66,16 @@ const tokenEth = TokenFixtureBuilder
 	.setAmount(TOKEN_ETH_AMOUNT)
 	.build();
 
-const tokenWxym = TokenFixtureBuilder
+const tokenBxym = TokenFixtureBuilder
 	.createWithToken(CHAIN_NAME, NETWORK_IDENTIFIER, 1)
-	.setAmount(TOKEN_WXYM_AMOUNT)
+	.setAmount(TOKEN_BXYM_AMOUNT)
 	.build();
 
 // Account Info Fixtures
 
 const accountInfoWithTokens = AccountInfoFixtureBuilder
 	.createWithAccount(CHAIN_NAME, NETWORK_IDENTIFIER, 0)
-	.setTokens([tokenEth, tokenWxym])
+	.setTokens([tokenEth, tokenBxym])
 	.build();
 
 // Wallet Controller Mock Factory
@@ -148,8 +148,8 @@ describe('screens/bridge/BridgeAccountDetails', () => {
 			screenTester.expectText([
 				SCREEN_TEXT.textTokensTitle,
 				SCREEN_TEXT.displayNameTokenEth,
-				SCREEN_TEXT.displayNameTokenWxym,
-				TOKEN_WXYM_AMOUNT
+				SCREEN_TEXT.displayNameTokenBxym,
+				TOKEN_BXYM_AMOUNT
 			]);
 		});
 
@@ -170,7 +170,9 @@ describe('screens/bridge/BridgeAccountDetails', () => {
 			expect(routerMock.goToTokenDetails).toHaveBeenCalledWith({
 				params: {
 					chainName: CHAIN_NAME,
-					tokenId: tokenEth.id
+					tokenId: tokenEth.id,
+					accountAddress: ethereumAccount.address,
+					preloadedData: tokenEth
 				}
 			});
 		});
@@ -199,7 +201,7 @@ describe('screens/bridge/BridgeAccountDetails', () => {
 			const openLinkMock = mockLink();
 			mockWalletControllerConfigured();
 			const screenTester = new ScreenTester(BridgeAccountDetails, createRouteProps());
-			const expectedUrl = `http://otterscan.symboltest.net/address/${ethereumAccount.address}`;
+			const expectedUrl = `https://sepolia.etherscan.io/address/${ethereumAccount.address}`;
 
 			// Act:
 			screenTester.pressButton(SCREEN_TEXT.buttonOpenExplorer);

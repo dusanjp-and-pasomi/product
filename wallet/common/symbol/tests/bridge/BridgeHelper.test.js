@@ -1,5 +1,5 @@
 import { BridgeHelper } from '../../src/bridge/BridgeHelper';
-import { MessageType, TransactionType } from '../../src/constants';
+import { MessageKind, TransactionType } from '../../src/constants';
 import { encodePlainMessage } from '../../src/utils';
 import { expect, jest } from '@jest/globals';
 
@@ -26,14 +26,14 @@ const createToken = () => ({
 
 describe('BridgeHelper', () => {
 	let bridgeHelper;
-	const mockMosaicApi = {
-		fetchMosaicInfo: jest.fn()
+	const mockTokenApi = {
+		fetchTokenInfo: jest.fn()
 	};
 
 	beforeEach(() => {
 		jest.clearAllMocks();
 		bridgeHelper = new BridgeHelper({
-			mosaicApi: mockMosaicApi
+			tokenApi: mockTokenApi
 		});
 	});
 
@@ -50,14 +50,15 @@ describe('BridgeHelper', () => {
 			const expectedMessage = {
 				text: recipientAddress,
 				payload: encodePlainMessage(recipientAddress).substring(2),
-				type: MessageType.PlainText
+				type: null,
+				kind: MessageKind.RAW
 			};
 			const expectedResult = {
 				type: TransactionType.TRANSFER,
 				signerPublicKey: currentAccount.publicKey,
 				signerAddress: currentAccount.address,
 				recipientAddress: bridgeAddress,
-				mosaics: [token],
+				tokens: [token],
 				message: expectedMessage,
 				fee
 			};
@@ -70,7 +71,7 @@ describe('BridgeHelper', () => {
 			expect(result.signerPublicKey).toBe(expectedResult.signerPublicKey);
 			expect(result.signerAddress).toBe(expectedResult.signerAddress);
 			expect(result.recipientAddress).toBe(expectedResult.recipientAddress);
-			expect(result.mosaics).toStrictEqual(expectedResult.mosaics);
+			expect(result.tokens).toStrictEqual(expectedResult.tokens);
 			expect(result.message).toStrictEqual(expectedResult.message);
 			expect(result.fee).toStrictEqual(expectedResult.fee);
 			expect(typeof result.deadline.adjusted).toBe('number');
@@ -117,57 +118,60 @@ describe('BridgeHelper', () => {
 	describe('fetchTokenInfo', () => {
 		const runFetchTokenInfoTest = async (config, expected) => {
 			// Arrange:
-			const { networkProperties, mosaicId, mosaicInfoResponse } = config;
+			const { networkProperties, tokenId, tokenInfoResponse } = config;
 			const { expectedResult } = expected;
-			mockMosaicApi.fetchMosaicInfo.mockResolvedValueOnce(mosaicInfoResponse);
+			mockTokenApi.fetchTokenInfo.mockResolvedValueOnce(tokenInfoResponse);
 
 			// Act:
-			const result = await bridgeHelper.fetchTokenInfo(networkProperties, mosaicId);
+			const result = await bridgeHelper.fetchTokenInfo(networkProperties, tokenId);
 
 			// Assert:
 			expect(result).toStrictEqual(expectedResult);
-			expect(mockMosaicApi.fetchMosaicInfo).toHaveBeenCalledWith(networkProperties, mosaicId);
+			expect(mockTokenApi.fetchTokenInfo).toHaveBeenCalledWith(networkProperties, tokenId);
 		};
 
-		it('fetches token info and uses the first alias name if present', async () => {
+		it('fetches token info and uses the resolved token name', async () => {
 			// Arrange:
 			const networkProperties = createNetworkProperties();
-			const mosaicId = SYMBOL_TOKEN_ID;
-			const mosaicInfoResponse = {
-				id: mosaicId,
+			const tokenId = SYMBOL_TOKEN_ID;
+			const tokenInfoResponse = {
+				id: tokenId,
+				name: 'MYTOKEN',
 				names: ['MYTOKEN', 'MYTOKEN.ALIAS'],
 				divisibility: 6
 			};
 			const expectedResult = {
-				id: mosaicId,
+				id: tokenId,
 				name: 'MYTOKEN',
 				divisibility: 6
 			};
 
 			// Act & Assert:
 			await runFetchTokenInfoTest(
-				{ networkProperties, mosaicId, mosaicInfoResponse },
+				{ networkProperties, tokenId, tokenInfoResponse },
 				{ expectedResult }
 			);
 		});
 
-		it('fetches token info and falls back to id when no alias names', async () => {
+		it('fetches token info with a null name when the token is unnamed', async () => {
 			// Arrange:
 			const networkProperties = createNetworkProperties();
-			const mosaicId = SYMBOL_TOKEN_ID;
-			const mosaicInfoResponse = {
-				id: mosaicId,
+			const tokenId = SYMBOL_TOKEN_ID;
+			const tokenInfoResponse = {
+				id: tokenId,
+				name: null,
+				names: [],
 				divisibility: 0
 			};
 			const expectedResult = {
-				id: mosaicId,
-				name: mosaicId,
+				id: tokenId,
+				name: null,
 				divisibility: 0
 			};
 
 			// Act & Assert:
 			await runFetchTokenInfoTest(
-				{ networkProperties, mosaicId, mosaicInfoResponse },
+				{ networkProperties, tokenId, tokenInfoResponse },
 				{ expectedResult }
 			);
 		});

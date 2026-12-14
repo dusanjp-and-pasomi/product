@@ -19,7 +19,10 @@ from ..test.PytestUtils import PytestAsserter
 
 @pytest.fixture
 async def server(aiohttp_client):
-	return await create_simple_ethereum_client(aiohttp_client)
+	return await create_simple_ethereum_client(
+		aiohttp_client,
+		{'0x67b1d87101671b127f5f8714789C7192f7ad340e': 3 * 10 ** 18},
+		{'0x67b1d87101671b127f5f8714789C7192f7ad340e': 444555})
 
 
 # pylint: disable=invalid-name
@@ -181,12 +184,23 @@ def test_is_valid_address_only_returns_true_for_valid_addresses_on_network():
 	facade = EthereumNetworkFacade(_create_config())
 
 	# Act + Assert:
-	assert (True, '0x4838b106fce9647bdf1e7877bf73ce8b0bad5f97') == facade.is_valid_address('0x4838b106fce9647bdf1e7877bf73ce8b0bad5f97')
+	assert (True, '0x4838B106FCe9647Bdf1E7877BF73cE8B0BAD5f97') == facade.is_valid_address('0x4838B106FCe9647Bdf1E7877BF73cE8B0BAD5f97')
 
 	assert (False, None) == facade.is_valid_address('NCHESTYVD2P6P646AMY7WSNG73PCPZDUQNSD6JAK')  # nem mainnet
 	assert (False, None) == facade.is_valid_address('TAHTNAEQNDJOBDHHRON7SKU7PO6GAWXAJZ4CB2QG')  # nem testnet
 	assert (False, None) == facade.is_valid_address('NCHEST3QRQS4JZGOO64TH7NFJ2A63YA7TPM5PXI')   # symbol mainnet
 	assert (False, None) == facade.is_valid_address('TAUPP4BRGNQP5KG2QY53FNYZVZ7SDXQVS5BG2IQ')   # symbol testnet
+
+
+def test_is_valid_address_returns_checksum_address_for_valid_addresses():
+	# Arrange:
+	facade = EthereumNetworkFacade(_create_config())
+	expected_checksum_address = '0x4838B106FCe9647Bdf1E7877BF73cE8B0BAD5f97'
+
+	# Act + Assert:
+	assert (True, expected_checksum_address) == facade.is_valid_address('0x4838b106fce9647bdf1e7877bf73ce8b0bad5f97')  # lowercase
+	assert (True, expected_checksum_address) == facade.is_valid_address('0x4838B106FCE9647BDF1E7877BF73CE8B0BAD5F97')  # uppercase
+	assert (True, expected_checksum_address) == facade.is_valid_address('4838b106fce9647bdf1e7877bf73ce8b0bad5f97')  # no prefix
 
 # endregion
 
@@ -589,5 +603,42 @@ async def test_can_calculate_transfer_transaction_fee_for_account_with_unknown_n
 	# - base_fee     => ceil(2486633695 * 1.2 == 2983960434)
 	# - priority_fee => ceil(623200001 * 1.05 == 654360001.05)
 	assert Decimal(24150 * (2983960434 + 654360002)) == transaction_fee
+
+# endregion
+
+
+# region read_balance
+
+async def test_can_read_balance_of_native_currency(server):  # pylint: disable=redefined-outer-name
+	# Arrange: an empty mosaic id means the bridge moves ETH itself
+	facade = EthereumNetworkFacade(_create_config(server, ''))
+
+	# Act:
+	balance = await facade.read_balance(facade.create_connector(), facade.extract_mosaic_id())
+
+	# Assert:
+	assert 3 * 10 ** 18 == balance
+
+
+async def test_can_read_balance_of_erc20_token(server):  # pylint: disable=redefined-outer-name
+	# Arrange: a non-empty mosaic id is an ERC-20 contract address
+	facade = EthereumNetworkFacade(_create_config(server))
+
+	# Act:
+	balance = await facade.read_balance(facade.create_connector(), facade.extract_mosaic_id())
+
+	# Assert: the balance comes from the ERC-20 contract, not from the account itself
+	assert 444555 == balance
+
+
+async def test_can_read_balance_of_native_currency_while_moving_a_token(server):  # pylint: disable=redefined-outer-name
+	# Arrange:
+	facade = EthereumNetworkFacade(_create_config(server))
+
+	# Act: fees are charged in ETH even though the bridge moves an ERC-20
+	balance = await facade.read_balance(facade.create_connector(), facade.extract_native_currency_mosaic_id())
+
+	# Assert:
+	assert 3 * 10 ** 18 == balance
 
 # endregion

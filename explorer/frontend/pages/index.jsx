@@ -1,30 +1,32 @@
-import { fetchBlockPage } from '@/api/blocks';
-import { fetchBlockStats, fetchMarketData, fetchNodeStats, fetchTransactionChart, fetchTransactionStats } from '@/api/stats';
-import { fetchTransactionPage } from '@/api/transactions';
-import ChartLine from '@/components/ChartLine';
-import CustomImage from '@/components/CustomImage';
-import Field from '@/components/Field';
-import RecentBlocks from '@/components/RecentBlocks';
-import RecentTransactions from '@/components/RecentTransactions';
-import Section from '@/components/Section';
-import Separator from '@/components/Separator';
-import ValuePrice from '@/components/ValuePrice';
-import { TRANSACTION_CHART_TYPE } from '@/constants';
-import styles from '@/styles/pages/Home.module.scss';
-import { numberToShortString, truncateDecimals, useAsyncCall } from '@/utils';
-import { formatTransactionChart, numberToString } from '@/utils/common';
+import { fetchBlockPage, fetchChainStatus } from '@/app/api/blocks';
+import { fetchBlockStats, fetchMarketData, fetchNodeStats, fetchTransactionChart, fetchTransactionStats } from '@/app/api/stats';
+import { fetchTransactionPage } from '@/app/api/transactions';
+import ChartLine from '@/app/components/ChartLine';
+import Field from '@/app/components/Field';
+import RecentBlocks from '@/app/components/RecentBlocks';
+import RecentTransactions from '@/app/components/RecentTransactions';
+import Section from '@/app/components/Section';
+import Separator from '@/app/components/Separator';
+import ValuePrice from '@/app/components/ValuePrice';
+import { MAX_TRANSACTION_SQUARES } from '@/app/components/ValueTransactionSquares';
+import config from '@/app/config';
+import { DATA_REFRESH_INTERVAL, TRANSACTION_CHART_TYPE, TRANSACTION_GROUP } from '@/app/constants';
+import styles from '@/app/styles/pages/Home.module.scss';
+import { numberToShortString, truncateDecimals, useAsyncCall } from '@/app/utils';
+import { formatTransactionChart, numberToString } from '@/app/utils/common';
+import { homePageConfig } from '@/variant/config/home-page-config';
 import Head from 'next/head';
 import { useTranslation } from 'next-i18next';
 import { serverSideTranslations } from 'next-i18next/serverSideTranslations';
 import { useCallback } from 'react';
 
-const DATA_REFRESH_INTERVAL = 60000;
+const RECENT_BLOCK_COUNT = 50;
 
 export const getServerSideProps = async ({ locale }) => {
 	const [blocksPage, latestTransactionsPage, pendingTransactionsPage] = await Promise.all([
-		fetchBlockPage({ pageSize: 50 }),
+		fetchBlockPage({ pageSize: RECENT_BLOCK_COUNT }),
 		fetchTransactionPage({ pageSize: 5 }),
-		fetchTransactionPage({ pageSize: 5, group: 'unconfirmed' })
+		fetchTransactionPage({ pageSize: 5, group: TRANSACTION_GROUP.UNCONFIRMED })
 	]);
 	const [marketDataPromise, transactionStatsPromise, nodeStatsPromise, transactionChartPromise, blockStatsPromise] =
 		await Promise.allSettled([
@@ -68,20 +70,26 @@ const Home = ({
 		DATA_REFRESH_INTERVAL
 	);
 	const pendingTransactions = useAsyncCall(
-		() => fetchTransactionPage({ pageSize: 5, group: 'unconfirmed' }),
+		() => fetchTransactionPage({ pageSize: 5, group: TRANSACTION_GROUP.UNCONFIRMED }),
 		preloadedPendingTransactions,
 		DATA_REFRESH_INTERVAL
 	);
-	const blocks = useAsyncCall(fetchBlockPage, preloadedBlocks, DATA_REFRESH_INTERVAL);
+	const blocks = useAsyncCall(() => fetchBlockPage({ pageSize: RECENT_BLOCK_COUNT }), preloadedBlocks, DATA_REFRESH_INTERVAL);
+	const chainStatus = useAsyncCall(fetchChainStatus, null, DATA_REFRESH_INTERVAL, true);
 
-	const fetchBlockTransactions = useCallback(height => fetchTransactionPage({ pageSize: 160, height }), [fetchTransactionPage]);
+	const fetchBlockTransactions = useCallback(height => fetchTransactionPage({ pageSize: MAX_TRANSACTION_SQUARES, height }), []);
 
 	return (
 		<div className={styles.wrapper}>
 			<Head>
 				<title>Home</title>
 			</Head>
-			<RecentBlocks data={blocks.data} onTransactionListRequest={fetchBlockTransactions} />
+			<RecentBlocks data={blocks.data} chainStatus={chainStatus} onTransactionListRequest={fetchBlockTransactions} />
+			{homePageConfig.sections.map(({ id, Component }) => (
+				<Section key={id}>
+					<Component />
+				</Section>
+			))}
 			<Section>
 				<div className="layout-flex-row-mobile-col">
 					<div className="layout-grid-row layout-flex-fill">
@@ -100,7 +108,7 @@ const Home = ({
 						<div className="layout-flex-col layout-flex-fill">
 							<Field title={t('field_price')}>
 								<ValuePrice
-									value={truncateDecimals(marketData.price, 3)}
+									value={truncateDecimals(marketData.price, 7)}
 									change={truncateDecimals(marketData.priceChange, 1)}
 								/>
 							</Field>
@@ -108,7 +116,7 @@ const Home = ({
 						</div>
 						<div className="layout-flex-col layout-flex-fill">
 							<Field title={t('field_circulatingSupply')} textAlign="right">
-								{numberToString(marketData.circulatingSupply)} XEM
+								{numberToString(marketData.circulatingSupply)} {config.PUBLIC_NATIVE_MOSAIC_TICKER}
 							</Field>
 							<Field title={t('field_marketCap')} textAlign="right">
 								${numberToShortString(marketData.marketCap)}
@@ -119,7 +127,9 @@ const Home = ({
 					<div className="layout-grid-row layout-flex-fill">
 						<div className="layout-flex-col layout-flex-fill">
 							<Field title={t('field_totalNodes')}>{nodeStats.total}</Field>
-							<Field title={t('field_supernodes')}>{nodeStats.supernodes}</Field>
+							{homePageConfig.isSupernodeCountVisible && nodeStats.supernodes !== null && (
+								<Field title={t('field_supernodes')}>{nodeStats.supernodes}</Field>
+							)}
 						</div>
 					</div>
 				</div>
@@ -129,7 +139,7 @@ const Home = ({
 					<RecentTransactions data={latestTransactions.data} />
 				</Section>
 				<Section title={t('section_pendingTransactions')}>
-					<RecentTransactions data={pendingTransactions.data} blockTime={blockTime} group="unconfirmed" />
+					<RecentTransactions data={pendingTransactions.data} blockTime={blockTime} />
 				</Section>
 			</div>
 		</div>

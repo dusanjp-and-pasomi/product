@@ -1,139 +1,214 @@
 import '@testing-library/jest-dom';
-import { namespaceInfoResult } from '../test-utils/namespaces';
-import * as BlockService from '@/api/blocks';
-import * as NamespaceService from '@/api/namespaces';
-import NamespaceInfo, { getServerSideProps } from '@/pages/namespaces/[id]';
-import { render, screen, waitFor } from '@testing-library/react';
+import { namespace, namespaceWithMosaics, nativeNamespace } from '../../__fixtures__/local/namespace';
+import { runGetServerSidePropsTests, runRenderScenarioTests } from '../test-utils/page';
+import * as BlockService from '@/app/api/blocks';
+import * as NamespaceService from '@/app/api/namespaces';
+import NamespaceInfo, { getServerSideProps } from '@/app/pages/namespaces/[id]';
+import { render } from '@testing-library/react';
 
-jest.mock('@/api/blocks', () => {
+// Mocks
+
+jest.mock('@/app/api/namespaces', () => {
 	return {
 		__esModule: true,
-		...jest.requireActual('@/api/blocks')
+		...jest.requireActual('@/app/api/namespaces')
 	};
 });
 
-jest.mock('@/api/namespaces', () => {
+jest.mock('@/app/api/blocks', () => {
 	return {
 		__esModule: true,
-		...jest.requireActual('@/api/namespaces')
+		...jest.requireActual('@/app/api/blocks')
 	};
 });
+
+beforeEach(() => {
+	jest.spyOn(BlockService, 'fetchChainHight').mockResolvedValue(activeChainHeight);
+});
+
+// Constants
+
+const SCREEN_TEXT = {
+	sectionNamespace: 'section_namespace',
+	sectionMosaics: 'section_mosaics',
+	fieldName: 'field_name',
+	fieldCreated: 'field_created',
+	fieldTimestampUTC: 'field_timestampUTC',
+	fieldSubNamespaces: 'field_subNamespaces',
+	fieldCreator: 'field_creator',
+	fieldExpiration: 'field_expiration',
+	fieldRegistrationHeight: 'field_registrationHeight',
+	fieldExpirationHeight: 'field_expirationHeight',
+	valueExpiration: 'value_expiration',
+	valueExpired: 'value_expired',
+	valueNeverExpired: 'value_neverExpired',
+	tableFieldName: 'table_field_name',
+	tableFieldSupply: 'table_field_supply',
+	tableFieldRegistrationHeight: 'table_field_registrationHeight',
+	messageEmptyTable: 'message_emptyTable'
+};
+
+const remainingBlockCount = 500;
+const activeChainHeight = namespaceWithMosaics.expirationHeight - remainingBlockCount;
+const expiredChainHeight = namespaceWithMosaics.expirationHeight + remainingBlockCount;
+const remainingBlocksText = `${SCREEN_TEXT.valueExpiration}::value:${remainingBlockCount}`;
+const createdTimestampText = `${SCREEN_TEXT.fieldTimestampUTC}::title:${SCREEN_TEXT.fieldCreated}`;
+const subNamespacesText = namespace.subNamespaces.join(', ');
+const namespaceMosaic = namespaceWithMosaics.namespaceMosaics[0].data[0];
+
+// Tests
 
 describe('NamespaceInfo', () => {
 	describe('getServerSideProps', () => {
-		const runTest = async (namespaceInfo, expectedResult) => {
-			// Arrange:
-			const locale = 'en';
-			const params = { id: namespaceInfoResult.id };
-			const fetchNamespaceInfo = jest.spyOn(NamespaceService, 'fetchNamespaceInfo');
-			fetchNamespaceInfo.mockResolvedValue(namespaceInfo);
+		const requests = { namespaceInfo: [NamespaceService, 'fetchNamespaceInfo'] };
 
-			// Act:
-			const result = await getServerSideProps({ locale, params });
-
-			// Assert:
-			expect(fetchNamespaceInfo).toHaveBeenCalledWith(params.id);
-			expect(result).toEqual(expectedResult);
-		};
-
-		it('returns namespace info', async () => {
-			// Arrange:
-			const namespaceInfo = namespaceInfoResult;
-			const expectedResult = {
-				props: {
-					namespaceInfo
+		const getServerSidePropsCases = [
+			{
+				description: 'returns the namespace info props',
+				config: {
+					responses: { namespaceInfo: namespaceWithMosaics }
+				},
+				expected: {
+					requestArguments: { namespaceInfo: [namespaceWithMosaics.id] },
+					result: {
+						props: { namespaceInfo: namespaceWithMosaics }
+					}
 				}
-			};
+			},
+			{
+				description: 'returns not found when the namespace does not exist',
+				config: {
+					responses: { namespaceInfo: null }
+				},
+				expected: {
+					requestArguments: { namespaceInfo: [namespaceWithMosaics.id] },
+					result: { notFound: true }
+				}
+			}
+		];
 
-			// Act + Assert:
-			await runTest(namespaceInfo, expectedResult);
-		});
-
-		it('returns not found', async () => {
-			// Arrange:
-			const namespaceInfo = null;
-			const expectedResult = {
-				notFound: true
-			};
-
-			// Act + Assert:
-			await runTest(namespaceInfo, expectedResult);
-		});
-	});
-
-	describe('namespace information', () => {
-		it('renders page with the information about the namespace', () => {
-			// Arrange:
-			const namespaceInfo = namespaceInfoResult;
-			const pageSectionText = 'section_namespace';
-			const namespaceNameText = namespaceInfo.name;
-			const mosaicNameText = namespaceInfo.namespaceMosaics[0].data[0].name;
-			const creatorText = namespaceInfo.creator;
-			const spy = jest.spyOn(BlockService, 'fetchChainHight');
-			spy.mockImplementation(() => 10000);
-
-			// Act:
-			render(<NamespaceInfo namespaceInfo={namespaceInfo} />);
-
-			// Assert:
-			const [nameInMainSection, nameInMosaicsSection] = screen.getAllByText(namespaceNameText);
-			expect(screen.getByText(pageSectionText)).toBeInTheDocument();
-			expect(screen.getByText(mosaicNameText)).toBeInTheDocument();
-			expect(nameInMainSection).toBeInTheDocument();
-			expect(nameInMosaicsSection).toBeInTheDocument();
-			expect(screen.getByText(creatorText)).toBeInTheDocument();
+		runGetServerSidePropsTests({
+			getServerSideProps,
+			params: { id: namespaceWithMosaics.id },
+			requests,
+			cases: getServerSidePropsCases
 		});
 	});
 
-	describe('namespace expiration status', () => {
-		const runStatusTest = async (chainHeight, expirationHeight, isUnlimitedDuration, expectedText) => {
-			// Arrange:
-			const namespaceInfoExpired = {
-				...namespaceInfoResult,
-				expirationHeight,
-				isUnlimitedDuration
-			};
-			const spy = jest.spyOn(BlockService, 'fetchChainHight');
-			spy.mockImplementation(() => chainHeight);
-
-			// Act:
-			render(<NamespaceInfo namespaceInfo={namespaceInfoExpired} />);
-
-			// Assert:
-			await waitFor(() => expect(screen.getByText(expectedText)).toBeInTheDocument());
+	describe('render', () => {
+		const renderPage = config => {
+			BlockService.fetchChainHight.mockResolvedValue(config.chainHeight ?? activeChainHeight);
+			render(<NamespaceInfo namespaceInfo={config.namespaceInfo} />);
 		};
 
-		it('renders status for active namespace', async () => {
-			// Arrange:
-			const chainHeight = 10000;
-			const expirationHeight = 10001;
-			const isUnlimitedDuration = false;
-			const expectedText = 'value_expiration';
+		describe('section: namespace', () => {
+			const namespaceCases = [
+				{
+					description: 'renders the name and creation info',
+					config: { namespaceInfo: namespaceWithMosaics },
+					expected: {
+						texts: [SCREEN_TEXT.sectionNamespace, SCREEN_TEXT.fieldName],
+						// The name and the created title also appear in the mosaics section (group header and table header).
+						textOccurrences: {
+							[namespaceWithMosaics.name]: 2,
+							[createdTimestampText]: 2
+						}
+					}
+				}
+			];
 
-			// Act + Assert:
-			await runStatusTest(chainHeight, expirationHeight, isUnlimitedDuration, expectedText);
+			runRenderScenarioTests({ renderPage, cases: namespaceCases });
 		});
 
-		it('renders status for expired namespace', async () => {
-			// Arrange:
-			const chainHeight = 10000;
-			const expirationHeight = 9999;
-			const isUnlimitedDuration = false;
-			const expectedText = 'value_expired';
+		describe('section: details', () => {
+			const detailsCases = [
+				{
+					description: 'renders the sub namespaces and the creator',
+					config: { namespaceInfo: namespace },
+					expected: {
+						texts: [
+							SCREEN_TEXT.fieldSubNamespaces,
+							subNamespacesText,
+							SCREEN_TEXT.fieldCreator,
+							namespace.creator
+						]
+					}
+				},
+				{
+					description: 'renders the remaining blocks and progress bar when the chain height is below the expiration height',
+					config: { namespaceInfo: namespaceWithMosaics },
+					expected: {
+						texts: [
+							SCREEN_TEXT.fieldExpiration,
+							remainingBlocksText,
+							SCREEN_TEXT.fieldRegistrationHeight,
+							SCREEN_TEXT.fieldExpirationHeight,
+							namespaceWithMosaics.registrationHeight,
+							namespaceWithMosaics.expirationHeight
+						],
+						hiddenTexts: [SCREEN_TEXT.valueExpired, SCREEN_TEXT.valueNeverExpired]
+					}
+				},
+				{
+					description: 'renders the expired state when the chain height is above the expiration height',
+					config: {
+						namespaceInfo: namespaceWithMosaics,
+						chainHeight: expiredChainHeight
+					},
+					expected: {
+						texts: [
+							SCREEN_TEXT.valueExpired,
+							SCREEN_TEXT.fieldRegistrationHeight,
+							SCREEN_TEXT.fieldExpirationHeight
+						],
+						hiddenTexts: [new RegExp(SCREEN_TEXT.valueExpiration), SCREEN_TEXT.valueNeverExpired]
+					}
+				},
+				{
+					description: 'renders the never expired value without the progress bar when the namespace has an unlimited duration',
+					config: { namespaceInfo: nativeNamespace },
+					expected: {
+						texts: [SCREEN_TEXT.valueNeverExpired],
+						hiddenTexts: [
+							SCREEN_TEXT.fieldRegistrationHeight,
+							SCREEN_TEXT.fieldExpirationHeight,
+							SCREEN_TEXT.valueExpired,
+							new RegExp(SCREEN_TEXT.valueExpiration)
+						]
+					}
+				}
+			];
 
-			// Act + Assert:
-			await runStatusTest(chainHeight, expirationHeight, isUnlimitedDuration, expectedText);
+			runRenderScenarioTests({ renderPage, cases: detailsCases });
 		});
 
-		it('renders status for namespace which never expire', async () => {
-			// Arrange:
-			const chainHeight = 10000;
-			const expirationHeight = 0;
-			const isUnlimitedDuration = true;
-			const expectedText = 'value_neverExpired';
+		describe('section: mosaics', () => {
+			const mosaicsCases = [
+				{
+					description: 'renders the mosaics grouped by namespace',
+					config: { namespaceInfo: namespaceWithMosaics },
+					expected: {
+						texts: [
+							SCREEN_TEXT.sectionMosaics,
+							SCREEN_TEXT.tableFieldName,
+							SCREEN_TEXT.tableFieldSupply,
+							SCREEN_TEXT.tableFieldRegistrationHeight,
+							namespaceMosaic.name,
+							namespaceMosaic.supply,
+							namespaceMosaic.registrationHeight
+						],
+						textOccurrences: { [namespaceWithMosaics.name]: 2 },
+						hiddenTexts: [SCREEN_TEXT.messageEmptyTable]
+					}
+				},
+				{
+					description: 'renders the empty message when the namespace has no mosaics',
+					config: { namespaceInfo: namespace },
+					expected: { texts: [SCREEN_TEXT.messageEmptyTable] }
+				}
+			];
 
-			// Act + Assert:
-			await runStatusTest(chainHeight, expirationHeight, isUnlimitedDuration, expectedText);
+			runRenderScenarioTests({ renderPage, cases: mosaicsCases });
 		});
 	});
 });

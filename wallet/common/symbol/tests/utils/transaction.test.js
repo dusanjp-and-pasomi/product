@@ -1,13 +1,25 @@
-import { TransactionType } from '../../src/constants';
 import {
+	EMPTY_AGGREGATE_HASH,
+	HASH_LOCK_AMOUNT,
+	HASH_LOCK_DURATION,
+	MessageKind,
+	MessageType,
+	TransactionBundleType,
+	TransactionType
+} from '../../src/constants';
+import {
+	calculateEffectiveFee,
+	calculateReservedFeeAmount,
 	calculateTransactionFees,
 	calculateTransactionSize,
 	cosignTransaction,
+	createTransactionFee,
 	decodePlainMessage,
 	decryptMessage,
 	encodeDelegatedHarvestingMessage,
 	encodePlainMessage,
 	encryptMessage,
+	getMessageKind,
 	getUnresolvedIdsFromTransactions,
 	isAggregateTransaction,
 	isHarvestingServiceTransaction,
@@ -18,14 +30,17 @@ import {
 	removeAllowedTransactions,
 	removeBlockedTransactions,
 	signTransaction,
+	signTransactionBundle,
 	transactionToPayload
 } from '../../src/utils';
 import { networkProperties } from '../__fixtures__/local/network';
 import { payloads } from '../__fixtures__/local/payloads';
 import { walletTransactions } from '../__fixtures__/local/transactions';
 import { currentAccount, walletStorageAccounts } from '../__fixtures__/local/wallet';
+import { TransactionBundle } from 'wallet-common-core';
 
 const DELEGATED_HARVESTING_MESSAGE_TYPE = 254;
+const UNKNOWN_MESSAGE_TYPE = 3;
 const ACCOUNT_KEY_LINK_TRANSACTION_TYPE = 16716;
 const VRF_KEY_LINK_TRANSACTION_TYPE = 16963;
 const NODE_KEY_LINK_TRANSACTION_TYPE = 16972;
@@ -188,9 +203,9 @@ describe('utils/transaction', () => {
 	});
 
 	describe('isTransactionAwaitingSignatureByAccount', () => {
-		const runIsTransactionAwaitingSignatureByAccountTest = (transaction, expectedResult) => {
+		const runIsTransactionAwaitingSignatureByAccountTest = (transaction, options, expectedResult) => {
 			// Act:
-			const result = isTransactionAwaitingSignatureByAccount(transaction, currentAccount);
+			const result = isTransactionAwaitingSignatureByAccount(transaction, currentAccount, options);
 
 			// Assert:
 			expect(result).toBe(expectedResult);
@@ -203,10 +218,11 @@ describe('utils/transaction', () => {
 				signerPublicKey: 'another-public-key',
 				cosignatures: []
 			};
+			const options = {};
 			const expectedResult = true;
 
 			// Act & Assert:
-			runIsTransactionAwaitingSignatureByAccountTest(transaction, expectedResult);
+			runIsTransactionAwaitingSignatureByAccountTest(transaction, options, expectedResult);
 		});
 
 		it('returns false when transaction signed by account public key', () => {
@@ -216,10 +232,11 @@ describe('utils/transaction', () => {
 				signerPublicKey: currentAccount.publicKey,
 				cosignatures: []
 			};
+			const options = {};
 			const expectedResult = false;
 
 			// Act & Assert:
-			runIsTransactionAwaitingSignatureByAccountTest(transaction, expectedResult);
+			runIsTransactionAwaitingSignatureByAccountTest(transaction, options, expectedResult);
 		});
 
 		it('returns false when transaction cosigned by account public key', () => {
@@ -229,10 +246,39 @@ describe('utils/transaction', () => {
 				signerPublicKey: 'another-public-key',
 				cosignatures: [{ signerPublicKey: currentAccount.publicKey }]
 			};
+			const options = {};
 			const expectedResult = false;
 
 			// Act & Assert:
-			runIsTransactionAwaitingSignatureByAccountTest(transaction, expectedResult);
+			runIsTransactionAwaitingSignatureByAccountTest(transaction, options, expectedResult);
+		});
+
+		it('returns false when current account is multisig', () => {
+			// Arrange: not signed by the current account, but a multisig account never signs
+			const transaction = {
+				type: AGGREGATE_BONDED_TRANSACTION_TYPE,
+				signerPublicKey: 'another-public-key',
+				cosignatures: []
+			};
+			const options = { isCurrentAccountMultisig: true };
+			const expectedResult = false;
+
+			// Act & Assert:
+			runIsTransactionAwaitingSignatureByAccountTest(transaction, options, expectedResult);
+		});
+
+		it('returns true when current account is explicitly not multisig', () => {
+			// Arrange:
+			const transaction = {
+				type: AGGREGATE_BONDED_TRANSACTION_TYPE,
+				signerPublicKey: 'another-public-key',
+				cosignatures: []
+			};
+			const options = { isCurrentAccountMultisig: false };
+			const expectedResult = true;
+
+			// Act & Assert:
+			runIsTransactionAwaitingSignatureByAccountTest(transaction, options, expectedResult);
 		});
 	});
 
@@ -330,10 +376,46 @@ describe('utils/transaction', () => {
 		});
 	});
 
+	describe('getMessageKind', () => {
+		const runGetMessageKindTest = (description, config, expected) => {
+			it(description, () => {
+				// Act:
+				const result = getMessageKind(config.type);
+
+				// Assert:
+				expect(result).toBe(expected.kind);
+			});
+		};
+
+		const getMessageKindTests = [
+			{
+				description: 'returns plain for the plain text type',
+				config: { type: MessageType.PlainText },
+				expected: { kind: MessageKind.PLAIN }
+			},
+			{
+				description: 'returns encrypted for the encrypted text type',
+				config: { type: MessageType.EncryptedText },
+				expected: { kind: MessageKind.ENCRYPTED }
+			},
+			{
+				description: 'returns raw for the delegated harvesting type',
+				config: { type: DELEGATED_HARVESTING_MESSAGE_TYPE },
+				expected: { kind: MessageKind.RAW }
+			},
+			{
+				description: 'returns raw for an unknown type',
+				config: { type: UNKNOWN_MESSAGE_TYPE },
+				expected: { kind: MessageKind.RAW }
+			}
+		];
+
+		getMessageKindTests.forEach(test => runGetMessageKindTest(test.description, test.config, test.expected));
+	});
+
 	describe('encodeDelegatedHarvestingMessage', () => {
 		it('returns message with delegation marker and correct size', () => {
 			// Arrange:
-			const currentAccount = walletStorageAccounts.testnet[0];
 			const remoteAccount = walletStorageAccounts.testnet[1];
 			const vrfAccount = walletStorageAccounts.testnet[2];
 			const nodeAccount = walletStorageAccounts.testnet[3];
@@ -342,7 +424,6 @@ describe('utils/transaction', () => {
 
 			// Act:
 			const result = encodeDelegatedHarvestingMessage(
-				currentAccount.privateKey,
 				nodeAccount.publicKey,
 				remoteAccount.privateKey,
 				vrfAccount.privateKey
@@ -455,6 +536,44 @@ describe('utils/transaction', () => {
 			// Assert:
 			expect(result).toStrictEqual(expectedResult);
 		});
+
+		it('returns the signed aggregate transaction with cosignatures when cosignaturePrivateKeys is provided', () => {
+			// Arrange:
+			const transaction = walletTransactions[1]; // Aggregate complete transaction
+			const { privateKey } = walletStorageAccounts.testnet[0];
+			const cosignaturePrivateKeys = [
+				walletStorageAccounts.testnet[1].privateKey,
+				walletStorageAccounts.testnet[2].privateKey
+			];
+
+			// Act:
+			const result = signTransaction(networkProperties.networkIdentifier, transaction, privateKey, cosignaturePrivateKeys);
+
+			// Assert:
+			expect(result).toHaveProperty('hash');
+			expect(result).toHaveProperty('dto');
+			expect(result.dto).toHaveProperty('payload');
+			// The payload should contain the cosignatures (each cosignature is 104 bytes = 208 hex chars)
+			// Verify the payload is longer than it would be without cosignatures
+			const resultWithoutCosignatures = signTransaction(networkProperties.networkIdentifier, transaction, privateKey, []);
+			expect(result.dto.payload.length).toBeGreaterThan(resultWithoutCosignatures.dto.payload.length);
+			// Each cosignature adds 104 bytes (208 hex chars): 8 (version) + 32 (publicKey) + 64 (signature)
+			const expectedAdditionalLength = cosignaturePrivateKeys.length * 208;
+			expect(result.dto.payload.length - resultWithoutCosignatures.dto.payload.length).toBe(expectedAdditionalLength);
+		});
+
+		it('throws when cosignaturePrivateKeys are provided for non-aggregate transactions', () => {
+			// Arrange:
+			const transaction = walletTransactions[0]; // Non-aggregate transaction (namespace registration)
+			const { privateKey } = walletStorageAccounts.testnet[0];
+			const cosignaturePrivateKeys = [
+				walletStorageAccounts.testnet[1].privateKey
+			];
+
+			// Act & Assert:
+			expect(() => signTransaction(networkProperties.networkIdentifier, transaction, privateKey, cosignaturePrivateKeys))
+				.toThrow('Cosignatures can only be added to aggregate transactions');
+		});
 	});
 
 	describe('cosignTransaction', () => {
@@ -475,11 +594,113 @@ describe('utils/transaction', () => {
 			};
 
 			// Act:
-			const result = cosignTransaction(transaction, privateKey);
+			const result = cosignTransaction(networkProperties, transaction, privateKey);
 
 			// Assert:
 			expect(result).toStrictEqual(expectedResult);
 		});
+	});
+
+	describe('signTransactionBundle', () => {
+		const signerAccount = walletStorageAccounts.testnet[0];
+		const cosignerAccount = walletStorageAccounts.testnet[1];
+
+		// Fixed deadlines (computed for a known reference point, independent of system time)
+		const HASH_LOCK_DEADLINE = { timestamp: 1_700_007_200_000, adjusted: 32_756_733_000 };
+		const AGGREGATE_BONDED_DEADLINE = { timestamp: 1_700_172_800_000, adjusted: 32_922_333_000 };
+
+		const createMultisigBundle = (bundleType, cosignaturePrivateKeys = []) => {
+			const innerTransfer = {
+				type: TransactionType.TRANSFER,
+				signerPublicKey: signerAccount.publicKey,
+				recipientAddress: cosignerAccount.address,
+				tokens: []
+			};
+			const hashLockTx = {
+				type: TransactionType.HASH_LOCK,
+				signerPublicKey: signerAccount.publicKey,
+				token: {
+					id: networkProperties.networkCurrency.id,
+					amount: HASH_LOCK_AMOUNT,
+					divisibility: networkProperties.networkCurrency.divisibility
+				},
+				lockedAmount: HASH_LOCK_AMOUNT,
+				duration: HASH_LOCK_DURATION,
+				fee: createTransactionFee(networkProperties, '0'),
+				deadline: HASH_LOCK_DEADLINE,
+				aggregateHash: EMPTY_AGGREGATE_HASH
+			};
+			const aggregateBondedTx = {
+				type: TransactionType.AGGREGATE_BONDED,
+				innerTransactions: [innerTransfer],
+				signerPublicKey: signerAccount.publicKey,
+				signerAddress: signerAccount.address,
+				fee: createTransactionFee(networkProperties, '0'),
+				deadline: AGGREGATE_BONDED_DEADLINE
+			};
+
+			return new TransactionBundle([hashLockTx, aggregateBondedTx], { type: bundleType, cosignaturePrivateKeys });
+		};
+
+		it('signs each transaction for non-multisig bundle', () => {
+			// Arrange:
+			const metadata = { type: TransactionBundleType.DEFAULT };
+			const bundle = new TransactionBundle([walletTransactions[0]], metadata);
+
+			// Act:
+			const result = signTransactionBundle(networkProperties.networkIdentifier, bundle, signerAccount.privateKey);
+
+			// Assert:
+			expect(result).toBeInstanceOf(TransactionBundle);
+			expect(result.metadata).toStrictEqual(metadata);
+			expect(result.transactions).toHaveLength(1);
+			expect(result.transactions[0]).toHaveProperty('hash');
+			expect(result.transactions[0]).toHaveProperty('dto.payload');
+		});
+
+		const multisigBundleCases = [
+			{
+				description: 'signs hashLock and aggregateBonded transactions for MULTISIG_TRANSFER bundle',
+				bundleType: TransactionBundleType.MULTISIG_TRANSFER
+			},
+			{
+				description: 'signs hashLock and aggregateBonded transactions for MULTISIG_ACCOUNT_MODIFICATION bundle',
+				bundleType: TransactionBundleType.MULTISIG_ACCOUNT_MODIFICATION
+			},
+			{
+				description: 'signs hashLock and aggregateBonded transactions for MULTISIG_DELEGATED_HARVESTING bundle',
+				bundleType: TransactionBundleType.MULTISIG_DELEGATED_HARVESTING
+			}
+		];
+
+		const runSignTransactionBundleMultisigTest = (description, config) => {
+			it(description, () => {
+				// Arrange:
+				const { bundleType } = config;
+				const cosignaturePrivateKeys = [cosignerAccount.privateKey];
+				const bundle = createMultisigBundle(bundleType, cosignaturePrivateKeys);
+
+				// Act:
+				const result = signTransactionBundle(
+					networkProperties.networkIdentifier,
+					bundle,
+					signerAccount.privateKey
+				);
+
+				// Assert:
+				expect(result).toBeInstanceOf(TransactionBundle);
+				expect(result.metadata).toStrictEqual({ type: bundleType, cosignaturePrivateKeys });
+				expect(result.transactions).toHaveLength(2);
+				const [signedHashLock, signedAggregateBonded] = result.transactions;
+				expect(signedHashLock).toHaveProperty('hash');
+				expect(signedHashLock).toHaveProperty('dto.payload');
+				expect(signedAggregateBonded).toHaveProperty('hash');
+				expect(signedAggregateBonded).toHaveProperty('dto.payload');
+				expect(signedHashLock.dto.payload).toContain(signedAggregateBonded.hash);
+			});
+		};
+
+		multisigBundleCases.forEach(({ description, ...config }) => runSignTransactionBundleMultisigTest(description, config));
 	});
 
 	describe('calculateTransactionSize', () => {
@@ -515,10 +736,60 @@ describe('utils/transaction', () => {
 		});
 	});
 
+	describe('calculateEffectiveFee', () => {
+		const runCalculateEffectiveFeeTest = (description, config, expected) => {
+			it(description, () => {
+				// Act:
+				const result = calculateEffectiveFee(config.size, config.feeMultiplier);
+
+				// Assert:
+				expect(result).toBe(expected.fee);
+			});
+		};
+
+		const calculateEffectiveFeeTests = [
+			{
+				description: 'returns the transaction size multiplied by the block fee multiplier',
+				config: { size: 176, feeMultiplier: 166 },
+				expected: { fee: '29216' }
+			},
+			{
+				description: 'returns zero when the block fee multiplier is zero',
+				config: { size: 176, feeMultiplier: 0 },
+				expected: { fee: '0' }
+			},
+			{
+				description: 'keeps precision when the charged fee exceeds the safe integer range',
+				config: { size: 4294967295, feeMultiplier: 4294967295 },
+				expected: { fee: '18446744065119617025' }
+			}
+		];
+
+		calculateEffectiveFeeTests.forEach(({ description, config, expected }) =>
+			runCalculateEffectiveFeeTest(description, config, expected));
+	});
+
+	describe('calculateReservedFeeAmount', () => {
+		it('returns total fee of the transactions', () => {
+			// Arrange:
+			const fees = [
+				createTransactionFee(networkProperties, '0.0304'),
+				createTransactionFee(networkProperties, '0.2')
+			];
+			const expectedFeeAmount = '0.2304';
+
+			// Act:
+			const result = calculateReservedFeeAmount(fees);
+
+			// Assert:
+			expect(result).toBe(expectedFeeAmount);
+		});
+	});
+
 	describe('getUnresolvedIdsFromTransactions', () => {
 		const createBaseConfig = (overrides = {}) => ({
 			mapNamespaceId: id => `ns:${id}`,
-			mapMosaicId: id => `mosaic:${id}`,
+			mapTokenId: id => `mosaic:${id}`,
 			mapTransactionType: type => type,
 			getBodyFromTransaction: tx => tx.transaction,
 			getTransactionLocation: tx =>
@@ -542,7 +813,7 @@ describe('utils/transaction', () => {
 			expect(result).toStrictEqual(expected);
 		};
 
-		it('extracts mosaicIds and avoids duplications', () => {
+		it('extracts tokenIds and avoids duplications', () => {
 			// Arrange:
 			const transactions = [
 				{
@@ -578,7 +849,7 @@ describe('utils/transaction', () => {
 				}
 			});
 			const expected = {
-				mosaicIds: ['mosaic:AAA', 'mosaic:BBB', 'mosaic:CCC', 'mosaic:DDD'],
+				tokenIds: ['mosaic:AAA', 'mosaic:BBB', 'mosaic:CCC', 'mosaic:DDD'],
 				namespaceIds: [],
 				addresses: []
 			};
@@ -613,7 +884,7 @@ describe('utils/transaction', () => {
 				}
 			});
 			const expected = {
-				mosaicIds: [],
+				tokenIds: [],
 				namespaceIds: ['ns:ns1', 'ns:ns2', 'ns:ns3'],
 				addresses: []
 			};
@@ -650,7 +921,7 @@ describe('utils/transaction', () => {
 				}
 			});
 			const expected = {
-				mosaicIds: [],
+				tokenIds: [],
 				namespaceIds: [],
 				addresses: [
 					{ 
@@ -726,7 +997,7 @@ describe('utils/transaction', () => {
 				}
 			});
 			const expected = {
-				mosaicIds: [],
+				tokenIds: [],
 				namespaceIds: [],
 				addresses: [
 					{ 

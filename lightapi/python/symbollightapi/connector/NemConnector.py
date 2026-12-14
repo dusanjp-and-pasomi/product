@@ -50,7 +50,7 @@ class NemAccountInfo:  # pylint: disable=too-many-instance-attributes
 # endregion
 
 
-class NemConnector(BasicConnector):
+class NemConnector(BasicConnector):  # pylint: disable=too-many-public-methods
 	"""Async connector for interacting with a NEM node."""
 
 	def __init__(self, endpoint, network=None):
@@ -180,10 +180,8 @@ class NemConnector(BasicConnector):
 			) for mosaic_json in mosaics_json
 		]
 
-	async def account_info(self, address, forwarded=False):
-		subpath = '/forwarded' if forwarded else ''
-		response_json = await self.get(f'account/get{subpath}?address={address}')
-
+	@staticmethod
+	def _map_to_account_info(response_json):
 		account_json = response_json['account']
 		account_info = NemAccountInfo(Address(account_json['address']))
 		account_info.vested_balance = account_json['vestedBalance'] / MICROXEM_PER_XEM
@@ -203,6 +201,20 @@ class NemConnector(BasicConnector):
 		account_info.cosignatory_of = [Address(cosignatory_of['address']) for cosignatory_of in meta_json['cosignatoryOf']]
 
 		return account_info
+
+	async def account_info(self, address, forwarded=False):
+		subpath = '/forwarded' if forwarded else ''
+		response_json = await self.get(f'account/get{subpath}?address={address}')
+
+		return self._map_to_account_info(response_json)
+
+	async def account_infos(self, addresses):
+		"""Gets account information for multiple accounts in a single request."""
+
+		request = {'data': [{'account': str(address)} for address in addresses]}
+		responses_json = await self.post('account/get/batch', request, 'data')
+
+		return [self._map_to_account_info(response_json) for response_json in responses_json]
 
 	# endregion
 
@@ -365,7 +377,8 @@ class NemConnector(BasicConnector):
 			Address(block_json['beneficiary']),
 			PublicKey(block['signer']),
 			block['signature'],
-			size
+			size,
+			block['prevBlockHash']['data']
 		)
 
 	@staticmethod
@@ -374,6 +387,9 @@ class NemConnector(BasicConnector):
 
 		tx_json = transaction['tx']
 		tx_type = tx_json['type']
+		nem_calculator = NemBlockCalculator()
+		size = nem_calculator.calculate_transaction_size(tx_json)
+		version = tx_json['version'] & 0xFF
 
 		# Define common arguments for all transactions
 		common_args = {
@@ -384,12 +400,19 @@ class NemConnector(BasicConnector):
 			'timestamp': tx_json['timeStamp'],
 			'deadline': tx_json['deadline'],
 			'signature': tx_json['signature'],
+			'size': size,
+			'version': version
 		}
 
 		specific_args = {}
 
 		if TransactionType.MULTISIG.value == tx_type:
-			specific_args = TransactionHandler().map[tx_type](tx_json, transaction['innerHash'])
+			inner_transaction_json = tx_json['otherTrans']
+			specific_args = TransactionHandler().map[tx_type](
+				tx_json,
+				transaction['innerHash'],
+				nem_calculator.calculate_transaction_size(inner_transaction_json),
+				inner_transaction_json['version'] & 0xFF)
 		else:
 			specific_args = TransactionHandler().map[tx_type](tx_json)
 
@@ -424,6 +447,8 @@ class NemConnector(BasicConnector):
 				'hash': None,
 				'innerHash': None
 			}, 0) for tx in unconfirmed_transactions['data']
+			# skip standalone cosignatures, because already include parent multisig transactions.
+			if TransactionType.MULTISIG_COSIGNATURE.value != tx['type']
 		]
 
 	# endregion

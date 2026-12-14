@@ -1,13 +1,13 @@
 import { AccountFixtureBuilder } from '__fixtures__/local/AccountFixtureBuilder';
 import { TokenFixtureBuilder } from '__fixtures__/local/TokenFixtureBuilder';
 import { TransactionFixtureBuilder } from '__fixtures__/local/TransactionFixtureBuilder';
-import { MessageType, TransactionType } from 'wallet-common-symbol/src/constants';
+import { MessageKind, MessageType, TransactionType } from 'wallet-common-symbol/src/constants';
 
 const EMPTY_TRANSFER_FIXTURE = {
 	type: TransactionType.TRANSFER,
 	recipientAddress: '',
 	message: null,
-	mosaics: [],
+	tokens: [],
 	amount: '0',
 	fee: null
 };
@@ -16,7 +16,7 @@ export class TransferTransactionFixtureBuilder extends TransactionFixtureBuilder
 	/**
 	 * Creates a transfer transaction fixture.
 	 * 
-	 * @param {object} data - combined base + transfer data.
+	 * @param {object} data - Combined base + transfer data.
 	 */
 	constructor(data) {
 		super(data);
@@ -40,10 +40,10 @@ export class TransferTransactionFixtureBuilder extends TransactionFixtureBuilder
 
 	/**
 	 * Creates a transfer transaction fixture with default data.
-	 * Uses AccountFixtureBuilder for signer/recipient and TokenFixtureBuilder for mosaics.
+	 * Uses AccountFixtureBuilder for signer/recipient and TokenFixtureBuilder for tokens.
 	 * 
-	 * @param {string} [chainName='symbol'] - chain name.
-	 * @param {'mainnet' | 'testnet'} [networkIdentifier='testnet'] - network identifier.
+	 * @param {string} [chainName='symbol'] - Chain name.
+	 * @param {'mainnet' | 'testnet'} [networkIdentifier='testnet'] - Network identifier.
 	 * @returns {TransferTransactionFixtureBuilder}
 	 */
 	static createDefault = (chainName = 'symbol', networkIdentifier = 'testnet') => {
@@ -69,7 +69,7 @@ export class TransferTransactionFixtureBuilder extends TransactionFixtureBuilder
 			signerPublicKey: signer.publicKey,
 			recipientAddress: recipient.address,
 			message: null,
-			mosaics: [token],
+			tokens: [token],
 			amount: `-${token.amount}`
 		});
 	};
@@ -77,7 +77,7 @@ export class TransferTransactionFixtureBuilder extends TransactionFixtureBuilder
 	/**
 	 * Creates a transfer transaction fixture with the provided data.
 	 * 
-	 * @param {object} data - full transaction data.
+	 * @param {object} data - Full transaction data.
 	 * @returns {TransferTransactionFixtureBuilder}
 	 */
 	static createWithData = data => {
@@ -102,7 +102,7 @@ export class TransferTransactionFixtureBuilder extends TransactionFixtureBuilder
 	/**
 	 * Sets the message for the transfer.
 	 * 
-	 * @param {object|null} message - The message object with { type, text, payload } shape.
+	 * @param {object|null} message - The message object with { type, kind, text, payload } shape.
 	 * @returns {TransferTransactionFixtureBuilder} The builder instance.
 	 */
 	setMessage = message => {
@@ -122,6 +122,7 @@ export class TransferTransactionFixtureBuilder extends TransactionFixtureBuilder
 
 		this._data.message = {
 			type: MessageType.PlainText,
+			kind: MessageKind.PLAIN,
 			text,
 			payload
 		};
@@ -138,6 +139,7 @@ export class TransferTransactionFixtureBuilder extends TransactionFixtureBuilder
 	setEncryptedMessage = payload => {
 		this._data.message = {
 			type: MessageType.EncryptedText,
+			kind: MessageKind.ENCRYPTED,
 			text: null,
 			payload
 		};
@@ -154,6 +156,7 @@ export class TransferTransactionFixtureBuilder extends TransactionFixtureBuilder
 	setDelegatedHarvestingMessage = payload => {
 		this._data.message = {
 			type: MessageType.DelegatedHarvesting,
+			kind: MessageKind.RAW,
 			text: '',
 			payload
 		};
@@ -162,27 +165,27 @@ export class TransferTransactionFixtureBuilder extends TransactionFixtureBuilder
 	};
 
 	/**
-	 * Sets the mosaics for the transfer.
+	 * Sets the tokens for the transfer.
 	 * 
-	 * @param {Array} mosaics - Array of mosaic objects with { id, name, names, divisibility, amount } shape.
+	 * @param {Array} tokens - Array of token objects with { id, name, names, divisibility, amount } shape.
 	 * @returns {TransferTransactionFixtureBuilder} The builder instance.
 	 */
-	setMosaics = mosaics => {
-		this._data.mosaics = mosaics;
+	setTokens = tokens => {
+		this._data.tokens = tokens;
 
 		return this;
 	};
 
 	/**
-	 * Adds a mosaic to the transfer using a token fixture and amount.
+	 * Adds a token to the transfer using a token fixture and amount.
 	 * 
 	 * @param {object} token - Token object from TokenFixtureBuilder with { id, name, divisibility }.
-	 * @param {number} amount - The mosaic amount.
+	 * @param {number} amount - The token amount.
 	 * @returns {TransferTransactionFixtureBuilder} The builder instance.
 	 */
-	addMosaic = (token, amount) => {
-		this._data.mosaics = [
-			...this._data.mosaics,
+	addToken = (token, amount) => {
+		this._data.tokens = [
+			...this._data.tokens,
 			{
 				id: token.id,
 				name: token.name,

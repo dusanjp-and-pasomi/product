@@ -1,13 +1,13 @@
 import '@testing-library/jest-dom';
-import Filter from '@/components/Filter';
-import { TRANSACTION_TYPE } from '@/constants';
-import * as utils from '@/utils';
+import Filter from '@/app/components/Filter';
+import * as utils from '@/app/utils';
+import { TRANSACTION_TYPE } from '@/variant/transaction/transaction-types';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
-jest.mock('@/utils', () => {
+jest.mock('@/app/utils', () => {
 	return {
 		__esModule: true,
-		...jest.requireActual('@/utils')
+		...jest.requireActual('@/app/utils')
 	};
 });
 
@@ -267,7 +267,7 @@ describe('Filter', () => {
 
 			// Assert:
 			if (shouldUseSearch)
-				expect(search).toHaveBeenCalledWith(searchText);
+				expect(search).toHaveBeenCalledWith(searchText, filterConfig.find(filter => filter.title === filterToPress).type);
 
 			const assertionPromises = expectedTextList.map(text => {
 				return waitFor(() => expect(screen.getByText(text)).toBeInTheDocument());
@@ -341,8 +341,8 @@ describe('Filter', () => {
 			const shouldUseSearch = false;
 			const filterToPress = 'filter_type';
 			const expectedTextList = [
-				`transactionType_${TRANSACTION_TYPE.TRANSFER}`,
-				`transactionType_${TRANSACTION_TYPE.NAMESPACE_REGISTRATION}`
+				'transactionType_transfer',
+				'transactionType_namespaceRegistration'
 			];
 			const searchResponse = null;
 

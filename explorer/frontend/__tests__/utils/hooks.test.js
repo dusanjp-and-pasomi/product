@@ -1,7 +1,6 @@
 import {
 	useAsyncCall,
 	useClientSideFilter,
-	useClientSidePagination,
 	useDataManager,
 	useDebounce,
 	useFilter,
@@ -9,7 +8,7 @@ import {
 	useStorage,
 	useToggle,
 	useUserCurrencyAmount
-} from '@/utils/hooks';
+} from '@/app/utils/hooks';
 import { act, renderHook, waitFor } from '@testing-library/react';
 
 beforeAll(() => {
@@ -146,7 +145,7 @@ describe('utils/hooks', () => {
 			expect(result.current.pageNumber).toBe(2);
 		});
 
-		it('does not add a new page to the list when the page number is different', async () => {
+		it('sets the last page to true when an empty page is returned', async () => {
 			// Arrange:
 			const callback = jest.fn().mockImplementation(() => Promise.resolve(page3));
 			const defaultData = page1.data;
@@ -156,7 +155,7 @@ describe('utils/hooks', () => {
 
 			// Request new page:
 			act(() => {
-				result.current.requestNextPage;
+				result.current.requestNextPage();
 			});
 
 			// Wait for the call to finish:
@@ -169,8 +168,8 @@ describe('utils/hooks', () => {
 			expect(result.current.data).toStrictEqual(page1.data);
 			expect(result.current.isLoading).toBe(false);
 			expect(result.current.isError).toBe(false);
-			expect(result.current.isLastPage).toBe(false);
-			expect(result.current.pageNumber).toBe(1);
+			expect(result.current.isLastPage).toBe(true);
+			expect(result.current.pageNumber).toBe(2);
 		});
 
 		it('requests a new page with filter', async () => {
@@ -270,49 +269,6 @@ describe('utils/hooks', () => {
 			expect(result.current.isError).toBe(true);
 			expect(result.current.isLastPage).toBe(false);
 			expect(result.current.pageNumber).toBe(1);
-		});
-	});
-
-	describe('useClientSidePagination', () => {
-		it('paginates a data list', () => {
-			// Arrange:
-			const fullData = [1, 2, 3, 4, 5, 6, 7, 8, 9];
-			const pageSize = 3;
-
-			// Act:
-			const { result } = renderHook(() => useClientSidePagination(fullData, pageSize));
-
-			// Assert initial state:
-			const { data, pageNumber, isLastPage } = result.current;
-			expect(data).toStrictEqual([1, 2, 3]);
-			expect(pageNumber).toBe(1);
-			expect(isLastPage).toBe(false);
-
-			// Request next page:
-			act(() => {
-				result.current.requestNextPage();
-			});
-
-			// Assert state after request:
-			const { data: dataAfterRequest, pageNumber: pageNumberAfterRequest, isLastPage: isLastPageAfterRequest } = result.current;
-			expect(dataAfterRequest).toStrictEqual([1, 2, 3, 4, 5, 6]);
-			expect(pageNumberAfterRequest).toBe(2);
-			expect(isLastPageAfterRequest).toBe(false);
-
-			// Request last page:
-			act(() => {
-				result.current.requestNextPage();
-			});
-
-			// Assert state after last request:
-			const {
-				data: dataAfterLastRequest,
-				pageNumber: pageNumberAfterLastRequest,
-				isLastPage: isLastPageAfterLastRequest
-			} = result.current;
-			expect(dataAfterLastRequest).toStrictEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
-			expect(pageNumberAfterLastRequest).toBe(3);
-			expect(isLastPageAfterLastRequest).toBe(true);
 		});
 	});
 

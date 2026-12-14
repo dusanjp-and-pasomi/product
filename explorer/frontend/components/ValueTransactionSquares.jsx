@@ -1,7 +1,8 @@
 import LoadingIndicator from './LoadingIndicator';
 import ValueMosaic from './ValueMosaic';
 import ValueTransaction from './ValueTransaction';
-import styles from '@/styles/components/ValueTransactionSquares.module.scss';
+import styles from '@/app/styles/components/ValueTransactionSquares.module.scss';
+import styleVariables from '@/variant/styles/variables.json';
 import dynamic from 'next/dynamic';
 import { useTranslation } from 'next-i18next';
 import { useState } from 'react';
@@ -9,20 +10,22 @@ import { renderToString } from 'react-dom/server';
 
 const ReactApexChart = dynamic(() => import('react-apexcharts'), { ssr: false });
 
-const MAX_DATA_LENGTH = 400;
+// The largest block the fee treemap is drawn for. It caps the single request that has to return every
+// transaction of the block.
+export const MAX_TRANSACTION_SQUARES = 250;
 
 const Tooltip = ({ fee }) => <ValueMosaic isNative amount={fee} />;
 
-const ValueTransactionSquares = ({ data = [], isTransactionPreviewEnabled, isLoading, className }) => {
+const ValueTransactionSquares = ({ data = [], transactionCount, isTransactionPreviewEnabled, isLoading, className }) => {
 	const { t } = useTranslation('common');
-	const isChartPresentable = data.length < MAX_DATA_LENGTH;
+	const isChartPresentable = transactionCount <= MAX_TRANSACTION_SQUARES;
 	const [selectedTransaction, setSelectedTransaction] = useState(null);
 	const series = [
 		{
 			data: data.map(item => ({
 				x: `${item.fee}`,
 				y: item.fee,
-				fillColor: '#52B12C'
+				fillColor: styleVariables.colorTransactionSquare
 			}))
 		}
 	];
@@ -31,7 +34,7 @@ const ValueTransactionSquares = ({ data = [], isTransactionPreviewEnabled, isLoa
 			show: false
 		},
 		stroke: {
-			colors: ['rgb(224, 243, 241)']
+			colors: [styleVariables.colorChartDonutStroke]
 		},
 		chart: {
 			width: '100%',
@@ -55,7 +58,10 @@ const ValueTransactionSquares = ({ data = [], isTransactionPreviewEnabled, isLoa
 		dataLabels: {
 			format: 'scale',
 			enabled: true,
-			offsetY: -3
+			offsetY: -3,
+			style: {
+				colors: [styleVariables.colorTransactionSquareText]
+			}
 		},
 		plotOptions: {
 			treemap: {
@@ -65,7 +71,7 @@ const ValueTransactionSquares = ({ data = [], isTransactionPreviewEnabled, isLoa
 			}
 		},
 		tooltip: {
-			custom: ({ series, seriesIndex, dataPointIndex, w }) => {
+			custom: ({ series, seriesIndex, dataPointIndex }) => {
 				const fee = series[seriesIndex][dataPointIndex];
 				return renderToString(<Tooltip fee={fee} />);
 			}
@@ -84,7 +90,10 @@ const ValueTransactionSquares = ({ data = [], isTransactionPreviewEnabled, isLoa
 			{!!data.length && !isLoading && isChartPresentable && (
 				<ReactApexChart className={styles.chart} options={options} series={series} type="treemap" height="100%" />
 			)}
-			{!data.length && !isLoading && <div className={styles.emptyDataMessage}>{t('message_emptyTable')}</div>}
+			{!data.length && !isLoading && isChartPresentable && <div className={styles.emptyDataMessage}>{t('message_emptyTable')}</div>}
+			{!isLoading && !isChartPresentable && (
+				<div className={styles.emptyDataMessage}>{t('message_tooManyTransactionsToVisualize')}</div>
+			)}
 			{!!isTransactionPreviewEnabled && !!selectedTransaction && (
 				<div className={styles.selectedTransaction}>
 					<ValueTransaction

@@ -1,16 +1,35 @@
-export const TRANSACTION_TYPE = {
-	TRANSFER: 'TRANSFER',
-	MOSAIC_CREATION: 'MOSAIC_DEFINITION',
-	MOSAIC_SUPPLY_CHANGE: 'MOSAIC_SUPPLY_CHANGE',
-	NAMESPACE_REGISTRATION: 'NAMESPACE_REGISTRATION',
-	MULTISIG_ACCOUNT_MODIFICATION: 'MULTISIG_ACCOUNT_MODIFICATION',
-	ACCOUNT_KEY_LINK: 'ACCOUNT_KEY_LINK',
-	MULTISIG: 'MULTISIG'
+export const TRANSACTION_KIND = {
+	TRANSFER: 'transfer',
+	AGGREGATE: 'aggregate',
+	REVOCATION: 'revocation',
+	OTHER: 'other'
+};
+
+export const TRANSACTION_GROUP = {
+	CONFIRMED: 'confirmed',
+	UNCONFIRMED: 'unconfirmed'
 };
 
 export const TRANSACTION_DIRECTION = {
 	INCOMING: 'incoming',
 	OUTGOING: 'outgoing'
+};
+
+export const REWARD_TYPE = {
+	HARVESTING: 'harvesting'
+};
+
+export const BLOCK_STATUS = {
+	PENDING: 'pending',
+	CREATED: 'created',
+	SAFE: 'safe',
+	FINALIZED: 'finalized'
+};
+
+export const STATUS_ICON_COLOR_VARIANT = {
+	SEMANTIC: 'semantic',
+	BODY: 'body',
+	LINK: 'link'
 };
 
 export const ACCOUNT_STATE_CHANGE_ACTION = {
@@ -33,21 +52,6 @@ export const STORAGE_KEY = {
 	USER_CURRENCY: 'USER_CURRENCY'
 };
 
-export const SUPPLY_CHANGE_ACTION = {
-	INCREASE: 1,
-	DECREASE: 2
-};
-
-export const COSIGNATORY_MODIFICATION_ACTION = {
-	ADDITION: 1,
-	REMOVAL: 2
-};
-
-export const KEY_LINK_ACTION = {
-	LINK: 1,
-	UNLINK: 2
-};
-
 export const TRANSACTION_CHART_TYPE = {
 	BLOCK: 'block',
 	DAILY: 'daily',
@@ -57,3 +61,10 @@ export const TRANSACTION_CHART_TYPE = {
 export const BACKEND_HEALTH_ERROR = {
 	SYNCHRONIZATION: 'synchronization'
 };
+
+export const PAGINATION_MODE = /** @type {const} */ ({
+	PAGE: 'page',
+	CURSOR: 'cursor'
+});
+
+export const DATA_REFRESH_INTERVAL = 60000;

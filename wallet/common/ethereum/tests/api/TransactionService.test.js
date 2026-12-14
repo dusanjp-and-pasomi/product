@@ -18,6 +18,7 @@ jest.unstable_mockModule('../../src/utils', async () => {
 });
 
 const { TransactionService } = await import('../../src/api/TransactionService');
+const { TransactionType } = await import('../../src/constants');
 
 const networkProperties = {
 	nodeUrl: 'http://localhost:8545',
@@ -47,8 +48,10 @@ describe('api/TransactionService', () => {
 			// Arrange:
 			const transactionDTOs = [{ hash: '0x1' }, { hash: '0x2' }];
 			const resolvedTransactions = [{ id: 'tx1' }, { id: 'tx2' }];
+			const latestBlock = 10880893;
 			const provider = {
-				send: jest.fn().mockResolvedValue({ txs: transactionDTOs })
+				getBlockNumber: jest.fn().mockResolvedValue(latestBlock),
+				send: jest.fn().mockResolvedValue({ txs: transactionDTOs, lastPage: true })
 			};
 			createEthereumJrpcProviderMock.mockReturnValue(provider);
 
@@ -66,16 +69,20 @@ describe('api/TransactionService', () => {
 			expect(createEthereumJrpcProviderMock).toHaveBeenCalledWith(networkProperties);
 			expect(provider.send).toHaveBeenCalledWith('ots_searchTransactionsBefore', [
 				currentAccount.address,
-				0,
+				latestBlock + 1,
 				pageSize
 			]);
 			expect(resolveSpy).toHaveBeenCalledWith(networkProperties, transactionDTOs, currentAccount);
-			expect(result).toBe(resolvedTransactions);
+			expect(result).toStrictEqual({ data: resolvedTransactions, nextCursor: null });
 		});
 
 		it('uses default pageSize when not provided', async () => {
 			// Arrange:
-			const provider = { send: jest.fn().mockResolvedValue({ txs: [] }) };
+			const latestBlock = 10880893;
+			const provider = {
+				getBlockNumber: jest.fn().mockResolvedValue(latestBlock),
+				send: jest.fn().mockResolvedValue({ txs: [] })
+			};
 			createEthereumJrpcProviderMock.mockReturnValue(provider);
 
 			const service = createService();
@@ -87,9 +94,51 @@ describe('api/TransactionService', () => {
 			// Assert:
 			expect(provider.send).toHaveBeenCalledWith('ots_searchTransactionsBefore', [
 				currentAccount.address,
-				0,
+				latestBlock + 1,
 				15
 			]);
+		});
+	});
+
+	describe('fetchAccountTransaction', () => {
+		it('fetches transaction by hash and resolves it', async () => {
+			// Arrange:
+			const transactionHash = '0xHASH123';
+			const transactionDTO = { hash: transactionHash, from: currentAccount.address };
+			const resolvedTransactions = [{ id: 'tx1' }];
+			const provider = {
+				getTransaction: jest.fn().mockResolvedValue(transactionDTO)
+			};
+			createEthereumJrpcProviderMock.mockReturnValue(provider);
+
+			const service = createService();
+			const resolveSpy = jest
+				.spyOn(service, 'resolveTransactionDTOs')
+				.mockResolvedValue(resolvedTransactions);
+
+			// Act:
+			const result = await service.fetchAccountTransaction(networkProperties, currentAccount, transactionHash);
+
+			// Assert:
+			expect(createEthereumJrpcProviderMock).toHaveBeenCalledWith(networkProperties);
+			expect(provider.getTransaction).toHaveBeenCalledWith(transactionHash);
+			expect(resolveSpy).toHaveBeenCalledWith(networkProperties, [transactionDTO], currentAccount);
+			expect(result).toBe(resolvedTransactions);
+		});
+
+		it('throws ApiError when transaction is not found', async () => {
+			// Arrange:
+			const transactionHash = '0xMISSING';
+			const provider = {
+				getTransaction: jest.fn().mockResolvedValue(null)
+			};
+			createEthereumJrpcProviderMock.mockReturnValue(provider);
+
+			const service = createService();
+
+			// Act & Assert:
+			await expect(service.fetchAccountTransaction(networkProperties, currentAccount, transactionHash))
+				.rejects.toThrow(`Transaction with hash ${transactionHash} not found`);
 		});
 	});
 
@@ -128,7 +177,7 @@ describe('api/TransactionService', () => {
 	});
 
 	describe('estimateTransactionGasLimit', () => {
-		it('estimates gas and returns as string', async () => {
+		it('estimates gas and returns it with a safety margin as string', async () => {
 			// Arrange:
 			const transaction = { kind: 'transfer', to: '0xabc' };
 			const ethTx = { to: '0xabc', data: '0x' };
@@ -149,7 +198,8 @@ describe('api/TransactionService', () => {
 				networkIdentifier: networkProperties.networkIdentifier
 			});
 			expect(provider.estimateGas).toHaveBeenCalledWith(ethTx);
-			expect(result).toBe('123456');
+			// 123456 estimate + 20% safety margin = 148147
+			expect(result).toBe('148147');
 		});
 
 		it('throws ApiError when estimation fails', async () => {
@@ -167,6 +217,45 @@ describe('api/TransactionService', () => {
 			// Act & Assert:
 			await expect(service.estimateTransactionGasLimit(networkProperties, transaction))
 				.rejects.toThrow('Gas limit estimation failed: bad');
+		});
+
+		it('returns the fixed fallback gas limit when estimation fails for a bridge transfer', async () => {
+			// Arrange: the account does not hold the wrapped token yet, so the node rejects the estimation
+			const transaction = { type: TransactionType.ERC_20_BRIDGE_TRANSFER };
+			transactionToEthereumMock.mockReturnValue({});
+
+			const provider = {
+				estimateGas: jest.fn().mockRejectedValue(new Error('execution reverted'))
+			};
+			createEthereumJrpcProviderMock.mockReturnValue(provider);
+
+			const service = createService();
+
+			// Act:
+			const result = await service.estimateTransactionGasLimit(networkProperties, transaction);
+
+			// Assert:
+			expect(result).toBe('100000');
+		});
+
+		it('prefers the node estimate over the fallback for a bridge transfer', async () => {
+			// Arrange:
+			const transaction = { type: TransactionType.ERC_20_BRIDGE_TRANSFER };
+			transactionToEthereumMock.mockReturnValue({});
+
+			const provider = {
+				estimateGas: jest.fn().mockResolvedValue(50000n)
+			};
+			createEthereumJrpcProviderMock.mockReturnValue(provider);
+
+			const service = createService();
+
+			// Act:
+			const result = await service.estimateTransactionGasLimit(networkProperties, transaction);
+
+			// Assert:
+			// 50000 estimate + 20% safety margin = 60000
+			expect(result).toBe('60000');
 		});
 	});
 

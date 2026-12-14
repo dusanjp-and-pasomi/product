@@ -8,8 +8,8 @@ import ValueAccount from './ValueAccount';
 import ValueBlockHeight from './ValueBlockHeight';
 import ValueMosaic from './ValueMosaic';
 import ValueTransactionType from './ValueTransactionType';
-import styles from '@/styles/components/Filter.module.scss';
-import { useDataManager, useDebounce } from '@/utils';
+import styles from '@/app/styles/components/Filter.module.scss';
+import { createAssetURL, useDataManager, useDebounce } from '@/app/utils';
 import { useTranslation } from 'next-i18next';
 import { useEffect, useState } from 'react';
 
@@ -60,7 +60,7 @@ const FilterModal = ({ isVisible, title, type, isSearchEnabled, options, onSearc
 	const [text, setText] = useState('');
 	const [searchResult, setSearchResult] = useState(null);
 	const [search, isLoading] = useDataManager(async text => {
-		const searchResult = await onSearchRequest(text);
+		const searchResult = await onSearchRequest(text, type);
 		if (searchResult?.[type])
 			setSearchResult(searchResult[type]);
 		else
@@ -100,7 +100,7 @@ const FilterModal = ({ isVisible, title, type, isSearchEnabled, options, onSearc
 			{isSearchEnabled && (
 				<TextBox
 					role="searchbox"
-					iconSrc="/images/icon-search.svg"
+					iconSrc={createAssetURL('/images/icon-search.svg')}
 					placeholder={type}
 					value={text}
 					onChange={handleSearchTextChange}
@@ -129,7 +129,7 @@ const Filter = ({ isSelectedItemsShown, data, value, search, isDisabled, onChang
 	const isFilterAvailable = name =>
 		(!Object.keys(value).some(selectedFilterName =>
 			data.find(filter => filter.name === selectedFilterName)?.conflicts?.some(conflictFilterName => conflictFilterName === name)) ||
-			value.hasOwnProperty(name)) &&
+			Object.prototype.hasOwnProperty.call(value, name)) &&
 		!isDisabled;
 	const getButtonStyle = name => `
         ${styles.button}
@@ -196,7 +196,7 @@ const Filter = ({ isSelectedItemsShown, data, value, search, isDisabled, onChang
 		<div className={styles.filter}>
 			<div className={styles.list}>
 				<div className={styles.button} onClick={clear} role="button">
-					<CustomImage src={'/images/icon-chip-clear.png?d=1'} className={styles.icon} alt="Clear" />
+					<CustomImage src={createAssetURL('/images/icon-chip-clear.png')} className={styles.icon} alt="Clear" />
 					<div className={styles.text}>{t('button_clear')}</div>
 				</div>
 				{data.map((item, index) => (
@@ -206,6 +206,7 @@ const Filter = ({ isSelectedItemsShown, data, value, search, isDisabled, onChang
 						role="button"
 						aria-selected={isFilerActive(item.name)}
 						aria-disabled={!isFilterAvailable(item.name)}
+						title={item.description}
 						onClick={() => !isDisabled && handleFilterPress(item, true)}
 					>
 						<div className={getTextStyle(item.name)}>{item.title}</div>
@@ -218,7 +219,11 @@ const Filter = ({ isSelectedItemsShown, data, value, search, isDisabled, onChang
 						selectedItems[item.name] && (
 							<div className={styles.selectedItem} key={index} onClick={() => removeFilter(item)}>
 								{renderItem(selectedItems[item.name], item.type, () => removeFilter(item))}
-								<CustomImage src="/images/icon-close.svg" alt="Remove" className={styles.iconRemoveItem} />
+								<CustomImage
+									src={createAssetURL('/images/icon-close.svg')}
+									alt="Remove"
+									className={styles.iconRemoveItem}
+								/>
 							</div>
 						))
 				}
