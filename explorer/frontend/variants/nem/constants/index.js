@@ -1,0 +1,12 @@
+import { TRANSACTION_GROUP } from '@/app/constants';
+
+export const NEM_MESSAGE_TYPE = {
+	PLAIN: 'plain',
+	ENCRYPTED: 'encrypted',
+	RAW: 'raw'
+};
+
+export const NEM_TRANSACTION_GROUP = {
+	CONFIRMED: TRANSACTION_GROUP.CONFIRMED,
+	UNCONFIRMED: TRANSACTION_GROUP.UNCONFIRMED
+};

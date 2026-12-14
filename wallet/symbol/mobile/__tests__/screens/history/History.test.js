@@ -1,12 +1,13 @@
 import { TransactionGroup } from '@/app/constants';
 import { History } from '@/app/screens/history/History';
 import { AccountFixtureBuilder } from '__fixtures__/local/AccountFixtureBuilder';
+import { AccountInfoFixtureBuilder } from '__fixtures__/local/AccountInfoFixtureBuilder';
 import { AggregateTransactionFixtureBuilder } from '__fixtures__/local/AggregateTransactionFixtureBuilde';
 import { NetworkPropertiesFixtureBuilder } from '__fixtures__/local/NetworkPropertiesFixtureBuilder';
 import { ReceiptFixtureBuilder } from '__fixtures__/local/ReceiptFixtureBuilder';
 import { TransferTransactionFixtureBuilder } from '__fixtures__/local/TransferTransactionFixtureBuilder';
 import { ScreenTester } from '__tests__/ScreenTester';
-import { mockLocalization, mockOs, mockWalletController } from '__tests__/mock-helpers';
+import { mockLocalization, mockOs, mockRouter, mockWalletController } from '__tests__/mock-helpers';
 
 // Mocks
 
@@ -38,27 +39,27 @@ const SCREEN_TEXT = {
 	textEmptyList: 'message_emptyList',
 
 	// Filter labels
-	textFilterType: 's_history_filter_type',
-	textFilterFrom: 's_history_filter_from',
-	textFilterTo: 's_history_filter_to',
-	textFilterHarvested: 's_history_filter_harvested',
-	textFilterBlocked: 's_history_filter_blocked',
+	textFilterType: 'screen_history_chip_type',
+	textFilterFrom: 'screen_history_chip_from',
+	textFilterTo: 'screen_history_chip_to',
+	textFilterHarvested: 'screen_history_chip_harvested',
+	textFilterBlocked: 'screen_history_chip_blocked',
 	textFilterClear: 'button_clear',
 
 	// Filter options
-	textFilterOptionTransfer: 'transactionDescriptor_16724',
-	textFilterOptionAggregateBonded: 'transactionDescriptor_16961',
-	textFilterOptionAggregateComplete: 'transactionDescriptor_16705',
+	textFilterOptionTransfer: 'transactionType_transfer',
+	textFilterOptionAggregateBonded: 'transactionType_aggregateBonded',
+	textFilterOptionAggregateComplete: 'transactionType_aggregateComplete',
 
 	// Transaction statuses
 	textAwaitingSignature: 'transactionDescriptionShort_awaitingAccountSignature',
 
 	// Transaction types for item verification
-	textTransactionOutgoing: 'transactionDescriptor_16724_outgoing',
-	textTransactionIncoming: 'transactionDescriptor_16724_incoming',
+	textTransactionOutgoing: 'transactionType_transferOutgoing',
+	textTransactionIncoming: 'transactionType_transferIncoming',
 
 	// Receipt types
-	textReceiptHarvestingReward: 'receiptDescriptor_harvestingReward'
+	textReceiptHarvestingReward: 'receiptType_harvestingReward'
 };
 
 // Account Fixtures
@@ -77,6 +78,18 @@ const cosignerAccount = AccountFixtureBuilder
 	
 
 const walletAccounts = [currentAccount];
+
+// Account Info Fixtures
+
+const currentAccountInfoNonMultisig = AccountInfoFixtureBuilder
+	.createWithAccount(CHAIN_NAME, NETWORK_IDENTIFIER, 0)
+	.setMultisigStatusByIndexes(false)
+	.build();
+
+const currentAccountInfoMultisig = AccountInfoFixtureBuilder
+	.createWithAccount(CHAIN_NAME, NETWORK_IDENTIFIER, 0)
+	.setMultisigStatusByIndexes(true, [1, 2])
+	.build();
 
 // Network Properties Fixtures
 
@@ -172,6 +185,14 @@ const partialTransactionSignedByCurrentAccount = AggregateTransactionFixtureBuil
 	.setInnerTransactions([innerTransferSignedByCurrentAccount])
 	.build();
 
+// Initiated by a cosigner on behalf of the current account, which is the multisig account
+const partialTransactionForCurrentMultisigAccount = AggregateTransactionFixtureBuilder
+	.createDefaultBonded(CHAIN_NAME, NETWORK_IDENTIFIER)
+	.setHash('HASH_PARTIAL_FOR_MULTISIG')
+	.setSigner(recipientAccount)
+	.setInnerTransactions([innerTransferSignedByCurrentAccount])
+	.build();
+
 // Receipt Fixtures
 
 const harvestingReceipt1 = ReceiptFixtureBuilder
@@ -258,22 +279,24 @@ const createAddressBookMock = (overrides = {}) => {
 };
 
 const createHarvestingModuleMock = (receipts = []) => ({
-	fetchAccountHarvestedBlocks: jest.fn().mockResolvedValue(receipts)
+	fetchAccountHarvestedBlocks: jest.fn().mockResolvedValue({ data: receipts, nextCursor: null })
 });
 
 const createFetchAccountTransactionsMock = (config = {}) => {
 	const { confirmed = [], unconfirmed = [], partial = [] } = config;
 
+	const createPage = data => ({ data, nextCursor: null });
+
 	return jest.fn().mockImplementation(({ group }) => {
 		switch (group) {
 		case TransactionGroup.CONFIRMED:
-			return Promise.resolve(confirmed);
+			return Promise.resolve(createPage(confirmed));
 		case TransactionGroup.UNCONFIRMED:
-			return Promise.resolve(unconfirmed);
+			return Promise.resolve(createPage(unconfirmed));
 		case TransactionGroup.PARTIAL:
-			return Promise.resolve(partial);
+			return Promise.resolve(createPage(partial));
 		default:
-			return Promise.resolve([]);
+			return Promise.resolve(createPage([]));
 		}
 	});
 };
@@ -315,6 +338,7 @@ describe('screens/history/History', () => {
 	beforeEach(() => {
 		mockLocalization();
 		mockOs('android');
+		mockRouter({ goToTransactionDetails: jest.fn() });
 		jest.clearAllMocks();
 		jest.useFakeTimers();
 	});
@@ -879,6 +903,7 @@ describe('screens/history/History', () => {
 				// Arrange:
 				mockWalletControllerConfigured({
 					currentAccount: config.currentAccount,
+					currentAccountInfo: config.currentAccountInfo,
 					fetchAccountTransactions: createFetchAccountTransactionsMock({
 						partial: [config.transaction]
 					})
@@ -901,6 +926,7 @@ describe('screens/history/History', () => {
 				description: 'displays awaiting signature text when current account has not signed',
 				config: {
 					currentAccount,
+					currentAccountInfo: currentAccountInfoNonMultisig,
 					transaction: partialTransactionAwaitingSignature
 				},
 				expected: { shouldShowAwaitingSignature: true }
@@ -909,6 +935,7 @@ describe('screens/history/History', () => {
 				description: 'hides awaiting signature text when current account has cosigned',
 				config: {
 					currentAccount,
+					currentAccountInfo: currentAccountInfoNonMultisig,
 					transaction: partialTransactionWithCosignature
 				},
 				expected: { shouldShowAwaitingSignature: false }
@@ -917,7 +944,17 @@ describe('screens/history/History', () => {
 				description: 'hides awaiting signature text when current account is the signer',
 				config: {
 					currentAccount,
+					currentAccountInfo: currentAccountInfoNonMultisig,
 					transaction: partialTransactionSignedByCurrentAccount
+				},
+				expected: { shouldShowAwaitingSignature: false }
+			},
+			{
+				description: 'hides awaiting signature text when current account is the multisig account',
+				config: {
+					currentAccount,
+					currentAccountInfo: currentAccountInfoMultisig,
+					transaction: partialTransactionForCurrentMultisigAccount
 				},
 				expected: { shouldShowAwaitingSignature: false }
 			}
@@ -925,6 +962,32 @@ describe('screens/history/History', () => {
 
 		multisigSignatureTests.forEach(test => {
 			runMultisigSignatureTest(test.description, test.config, test.expected);
+		});
+	});
+
+	describe('navigation', () => {
+		it('navigates to transaction details when a transaction is pressed', async () => {
+			// Arrange:
+			const routerMock = mockRouter({ goToTransactionDetails: jest.fn() });
+			mockWalletControllerConfigured({
+				fetchAccountTransactions: createFetchAccountTransactionsMock({
+					confirmed: [confirmedTransfer1]
+				})
+			});
+
+			// Act:
+			const screenTester = new ScreenTester(History);
+			await screenTester.waitForTimer();
+			screenTester.pressButton(SCREEN_TEXT.textTransactionOutgoing);
+
+			// Assert:
+			expect(routerMock.goToTransactionDetails).toHaveBeenCalledWith({
+				params: {
+					transaction: confirmedTransfer1,
+					chainName: CHAIN_NAME,
+					group: TransactionGroup.CONFIRMED
+				}
+			});
 		});
 	});
 

@@ -1,15 +1,27 @@
 import { transactionToSymbol } from './transaction-to-symbol';
-import { MessageType, TransactionBundleType, TransactionType } from '../constants';
+import {
+	EMPTY_AGGREGATE_HASH,
+	HASH_LOCK_AMOUNT,
+	HASH_LOCK_DURATION,
+	MULTISIG_BUNDLE_TYPES,
+	MULTISIG_TRANSACTION_DEADLINE_HOURS,
+	MessageKind,
+	MessageType,
+	SINGLE_TRANSACTION_DEADLINE_HOURS,
+	TransactionType
+} from '../constants';
 import { Hash256, PrivateKey, PublicKey, utils } from 'symbol-sdk';
 import { MessageEncoder, SymbolFacade, models } from 'symbol-sdk/symbol';
-import { TransactionBundle, absoluteToRelativeAmount } from 'wallet-common-core';
+import { SdkError, TransactionBundle, absoluteToRelativeAmount, safeOperationWithRelativeAmounts } from 'wallet-common-core';
 
+/** @typedef {import('wallet-common-core/src/types/Transaction').MessageKind} MessageKind */
 /** @typedef {import('../types/Account').PublicAccount} PublicAccount */
 /** @typedef {import('../types/Account').UnresolvedAddressWithLocation} UnresolvedAddressWithLocation */
-/** @typedef {import('../types/Mosaic').BaseMosaic} BaseMosaic */
+/** @typedef {import('wallet-common-core/src/types/Token').Token} BaseToken */
 /** @typedef {import('../types/Network').NetworkProperties} NetworkProperties */
 /** @typedef {import('../types/Network').TransactionFees} TransactionFees */
 /** @typedef {import('../types/Transaction').Transaction} Transaction */
+/** @typedef {import('../types/Transaction').TransactionFee} TransactionFee */
 /** @typedef {import('../types/Transaction').SignedTransaction} SignedTransaction */
 /** @typedef {import('../types/Transaction').CosignedTransaction} CosignedTransaction */
 
@@ -87,17 +99,21 @@ export const isHarvestingServiceTransaction = transaction => {
 };
 
 /**
- * Checks whether transaction is awaiting a signature by account.
+ * Checks whether an aggregate bonded transaction is still awaiting the account's signature.
  * @param {Transaction} transaction - The transaction object.
- * @param {PublicAccount} account - The account object.
+ * @param {PublicAccount} currentAccount - The account to check.
+ * @param {Object} [options] - Signature check options.
+ * @param {boolean} [options.isCurrentAccountMultisig=false] - Whether the checked account is multisig.
  * @returns {boolean} A boolean indicating whether the transaction is awaiting a signature by the account.
  */
-export const isTransactionAwaitingSignatureByAccount = (transaction, account) => {
-	if (transaction.type !== TransactionType.AGGREGATE_BONDED)
+export const isTransactionAwaitingSignatureByAccount = (transaction, currentAccount, options = {}) => {
+	const { isCurrentAccountMultisig = false } = options;
+
+	if (transaction.type !== TransactionType.AGGREGATE_BONDED || isCurrentAccountMultisig)
 		return false;
 
-	const isSignedByAccount = transaction.signerPublicKey === account.publicKey;
-	const hasAccountCosignature = transaction.cosignatures.some(cosignature => cosignature.signerPublicKey === account.publicKey);
+	const isSignedByAccount = transaction.signerPublicKey === currentAccount.publicKey;
+	const hasAccountCosignature = transaction.cosignatures.some(cosignature => cosignature.signerPublicKey === currentAccount.publicKey);
 
 	return !isSignedByAccount && !hasAccountCosignature;
 };
@@ -175,21 +191,79 @@ export const decodePlainMessage = messagePayloadHex => {
 };
 
 /**
+ * Maps the Symbol  transaction message type to a generic message kind.
+ * @param {number} type - The message type.
+ * @returns {MessageKind} The message kind.
+ */
+export const getMessageKind = type => {
+	if (type === MessageType.PlainText)
+		return MessageKind.PLAIN;
+
+	if (type === MessageType.EncryptedText)
+		return MessageKind.ENCRYPTED;
+
+	return MessageKind.RAW;
+};
+
+/**
  * Creates a delegated harvesting request message.
- * @param {string} privateKey - Current account private key.
+ * The persistent harvesting delegation payload is encrypted with a random ephemeral key towards the
+ * node public key, so the harvester account's own key is not required. The node associates the
+ * delegation with the account that signs the carrying transfer transaction. This keeps the message
+ * usable for multisig accounts, which have no private key available in the wallet.
  * @param {string} nodePublicKey - Node public key to delegate harvesting to.
  * @param {string} remotePrivateKey - The remote account private key.
  * @param {string} vrfPrivateKey - VRF private key.
  * @returns {string} The resulting payload HEX string.
  */
-export const encodeDelegatedHarvestingMessage = (privateKey, nodePublicKey, remotePrivateKey, vrfPrivateKey) => {
-	const keyPair = new SymbolFacade.KeyPair(new PrivateKey(privateKey));
-	const messageEncoder = new MessageEncoder(keyPair);
+export const encodeDelegatedHarvestingMessage = (nodePublicKey, remotePrivateKey, vrfPrivateKey) => {
+	const ephemeralKeyPair = new SymbolFacade.KeyPair(PrivateKey.random());
+	const messageEncoder = new MessageEncoder(ephemeralKeyPair);
 	const remoteKeyPair = new SymbolFacade.KeyPair(new PrivateKey(remotePrivateKey));
 	const vrfKeyPair = new SymbolFacade.KeyPair(new PrivateKey(vrfPrivateKey));
 	const encodedBytes = messageEncoder.encodePersistentHarvestingDelegation(new PublicKey(nodePublicKey), remoteKeyPair, vrfKeyPair);
 
 	return Buffer.from(encodedBytes).toString('hex');
+};
+
+/**
+ * Wraps inner transactions in an aggregate bonded + hash lock bundle for multisig announcement.
+ * @param {Transaction[]} innerTransactions - The inner transactions signed by the multisig account.
+ * @param {object} options - The bundle options.
+ * @param {PublicAccount} options.currentAccount - The initiating cosignatory account.
+ * @param {NetworkProperties} options.networkProperties - The network properties.
+ * @param {object} options.metadata - The bundle metadata. Must contain a `type`.
+ * @returns {TransactionBundle} The hash lock + aggregate bonded transaction bundle.
+ */
+export const createMultisigAggregateBundle = (innerTransactions, options) => {
+	const { currentAccount, networkProperties, metadata } = options;
+	const transactionFee = createTransactionFee(networkProperties, '0');
+
+	const hashLockTransaction = {
+		type: TransactionType.HASH_LOCK,
+		signerPublicKey: currentAccount.publicKey,
+		token: {
+			id: networkProperties.networkCurrency.id,
+			amount: HASH_LOCK_AMOUNT,
+			divisibility: networkProperties.networkCurrency.divisibility
+		},
+		lockedAmount: HASH_LOCK_AMOUNT,
+		duration: HASH_LOCK_DURATION,
+		fee: transactionFee,
+		deadline: createDeadline(SINGLE_TRANSACTION_DEADLINE_HOURS, networkProperties.epochAdjustment),
+		aggregateHash: EMPTY_AGGREGATE_HASH
+	};
+
+	const aggregateBondedTransaction = {
+		type: TransactionType.AGGREGATE_BONDED,
+		innerTransactions,
+		signerPublicKey: currentAccount.publicKey,
+		signerAddress: currentAccount.address,
+		fee: transactionFee,
+		deadline: createDeadline(MULTISIG_TRANSACTION_DEADLINE_HOURS, networkProperties.epochAdjustment)
+	};
+
+	return new TransactionBundle([hashLockTransaction, aggregateBondedTransaction], metadata);
 };
 
 /**
@@ -256,10 +330,16 @@ export const removeAllowedTransactions = (transactions, blackList) => {
  * @returns {TransactionBundle} The signed transaction bundle.
  */
 export const signTransactionBundle = (networkIdentifier, transactionBundle, privateKey) => {
-	if (transactionBundle.metadata.type === TransactionBundleType.MULTISIG_TRANSFER) {
+	if (MULTISIG_BUNDLE_TYPES.includes(transactionBundle.metadata.type)) {
 		// Sign aggregate bonded transaction
 		const aggregateBondedTransaction = transactionBundle.transactions.find(tx => tx.type === TransactionType.AGGREGATE_BONDED);
-		const signedAggregateBondedTransaction = signTransaction(networkIdentifier, aggregateBondedTransaction, privateKey);
+		const { cosignaturePrivateKeys = [] } = transactionBundle.metadata;
+		const signedAggregateBondedTransaction = signTransaction(
+			networkIdentifier, 
+			aggregateBondedTransaction, 
+			privateKey, 
+			cosignaturePrivateKeys
+		);
 
 		// Sign hash lock transaction
 		const hashLockTransaction = transactionBundle.transactions.find(tx => tx.type === TransactionType.HASH_LOCK);
@@ -279,9 +359,11 @@ export const signTransactionBundle = (networkIdentifier, transactionBundle, priv
  * @param {string} networkIdentifier - The network identifier.
  * @param {Transaction} transaction - The transaction object.
  * @param {string} privateKey - The signer account private key.
+ * @param {string[]} [cosignaturePrivateKeys=[]] - Optional array of private keys for cosignatures.
+ *        Used for aggregate transactions that require multiple signatures.
  * @returns {SignedTransaction} The signed transaction.
  */
-export const signTransaction = (networkIdentifier, transaction, privateKey) => {
+export const signTransaction = (networkIdentifier, transaction, privateKey, cosignaturePrivateKeys = []) => {
 	// Map transaction
 	const transactionOptions = {
 		networkIdentifier
@@ -293,23 +375,45 @@ export const signTransaction = (networkIdentifier, transaction, privateKey) => {
 	const keyPair = new SymbolFacade.KeyPair(new PrivateKey(privateKey));
 	const signature = facade.signTransaction(keyPair, transactionObject);
 
-	// Attach signature
-	const jsonString = facade.transactionFactory.constructor.attachSignature(transactionObject, signature);
+	// Attach signature (this modifies transactionObject in place)
+	facade.transactionFactory.constructor.attachSignature(transactionObject, signature);
 	const hash = facade.hashTransaction(transactionObject).toString();
 
+	// Add cosignatures if provided (for aggregate transactions)
+	const transactionTypeValue = transactionObject.type.value;
+	const isAggregate = transactionTypeValue === TransactionType.AGGREGATE_BONDED 
+		|| transactionTypeValue === TransactionType.AGGREGATE_COMPLETE;
+
+	if (!isAggregate && cosignaturePrivateKeys.length > 0) 
+		throw new SdkError('Cosignatures can only be added to aggregate transactions');
+
+	if (cosignaturePrivateKeys.length > 0) {
+		const transactionHash = facade.hashTransaction(transactionObject);
+		transactionObject.cosignatures = cosignaturePrivateKeys.map(cosignerPrivateKey => {
+			const cosignerKeyPair = new SymbolFacade.KeyPair(new PrivateKey(cosignerPrivateKey));
+			
+			return SymbolFacade.cosignTransactionHash(cosignerKeyPair, transactionHash, false);
+		});
+	}
+
+	// Serialize final transaction
+	const hexPayload = utils.uint8ToHex(transactionObject.serialize());
+	const jsonPayload = { payload: hexPayload };
+
 	return {
-		dto: JSON.parse(jsonString),
+		dto: jsonPayload,
 		hash
 	};
 };
 
 /**
  * Cosigns a partial transaction with a private key.
- * @param {Transaction} transaction - The transaction object.
+ * @param {NetworkProperties} networkProperties - Network properties.
+ * @param {Transaction|SignedTransaction|CosignedTransaction} transaction - The transaction object.
  * @param {string} privateKey - The cosigner account private key.
  * @returns {CosignedTransaction} The cosigned transaction.
  */
-export const cosignTransaction = (transaction, privateKey) => {
+export const cosignTransaction = (networkProperties, transaction, privateKey) => {
 	const keyPair = new SymbolFacade.KeyPair(new PrivateKey(privateKey));
 	const hash256 = new Hash256(transaction.hash);
 	const signature = SymbolFacade.cosignTransactionHash(keyPair, hash256, true);
@@ -374,17 +478,28 @@ export const calculateTransactionFees = (networkProperties, size) => {
  * Creates a fee object for a transaction.
  * @param {NetworkProperties} networkProperties - The network properties.
  * @param {number} amount - The fee amount in relative units.
- * @returns {BaseMosaic} The fee object containing amount, divisibility, id, and name.
+ * @returns {BaseToken} The fee object containing amount, divisibility, id, and name.
  */
 export const createTransactionFee = (networkProperties, amount) => {
 	return {
 		token: {
 			amount,
 			divisibility: networkProperties.networkCurrency.divisibility,
-			id: networkProperties.networkCurrency.mosaicId,
+			id: networkProperties.networkCurrency.id,
 			name: networkProperties.networkCurrency.name
 		}
 	};
+};
+
+/**
+ * Calculates the fee a confirmed transaction actually paid.
+ * The transaction size multiplied by the fee multiplier of the block it was included in.
+ * @param {number} size - The transaction size in bytes.
+ * @param {number} feeMultiplier - The fee multiplier of the block the transaction was included in.
+ * @returns {string} The effective fee. Absolute amount.
+ */
+export const calculateEffectiveFee = (size, feeMultiplier) => {
+	return (BigInt(size) * BigInt(feeMultiplier)).toString();
 };
 
 /**
@@ -420,6 +535,18 @@ export const createTransactionFeeTiers = (networkProperties, size) => {
 	};
 };
 
+/**
+ * Calculates the expected total fee amount needed to complete the transaction operation.
+ * @param {TransactionFee[]} fees - The fee of each transaction to send.
+ * @returns {string} The relative fee amount.
+ */
+export const calculateReservedFeeAmount = fees =>
+	safeOperationWithRelativeAmounts(
+		fees[0].token.divisibility,
+		fees.map(fee => fee.token.amount),
+		(...amounts) => amounts.reduce((sum, amount) => sum + amount, 0n)
+	);
+
 
 /**
  * Gets unresolved data from transactions.
@@ -427,25 +554,25 @@ export const createTransactionFeeTiers = (networkProperties, size) => {
  * @param {object} config - The configuration object.
  * @param {object.<string, string[]>} config.fieldsMap - The fields map.
  * @param {Function} config.mapNamespaceId - The namespace id mapper function.
- * @param {Function} config.mapMosaicId - The mosaic id mapper function.
+ * @param {Function} config.mapTokenId - The token id mapper function.
  * @param {Function} config.mapTransactionType - The transaction type mapper function.
  * @param {Function} config.getBodyFromTransaction - The function to get the transaction body.
  * @param {Function} config.getTransactionLocation - The function to get the transaction location.
  * @param {Function} config.verifyAddress - The function to verify an address.
- * @returns {{ mosaicIds: string[], namespaceIds: string[], addresses: UnresolvedAddressWithLocation[] }} The unresolved ids.
+ * @returns {{ tokenIds: string[], namespaceIds: string[], addresses: UnresolvedAddressWithLocation[] }} The unresolved ids.
  */
 export const getUnresolvedIdsFromTransactions = (transactions, config) => {
 	const {
 		fieldsMap,
 		mapNamespaceId,
-		mapMosaicId,
+		mapTokenId,
 		mapTransactionType,
 		getBodyFromTransaction,
 		getTransactionLocation,
 		verifyAddress
 	} = config;
 
-	const mosaicIds = [];
+	const tokenIds = [];
 	const namespaceIds = [];
 	const addresses = [];
 	const addressKeys = new Set();
@@ -480,7 +607,7 @@ export const getUnresolvedIdsFromTransactions = (transactions, config) => {
 
 		if (isAggregateTransaction(transaction)) {
 			const unresolved = getUnresolvedIdsFromTransactions(transaction.transactions, config);
-			mosaicIds.push(...unresolved.mosaicIds);
+			tokenIds.push(...unresolved.tokenIds);
 			namespaceIds.push(...unresolved.namespaceIds);
 			unresolved.addresses.forEach(a => pushAddress(a.namespaceId, item, a.location));
 		}
@@ -513,7 +640,7 @@ export const getUnresolvedIdsFromTransactions = (transactions, config) => {
 						const mosaicId = value?.mosaicId ?? value?.id ?? value;
 
 						if (mosaicId)
-							mosaicIds.push(mapMosaicId(mosaicId));
+							tokenIds.push(mapTokenId(mosaicId));
 					},
 					mosaicArray: value => {
 						if (!Array.isArray(value))
@@ -523,7 +650,7 @@ export const getUnresolvedIdsFromTransactions = (transactions, config) => {
 							const mosaicId = mosaic?.mosaicId ?? mosaic?.id ?? mosaic;
 
 							if (mosaicId)
-								mosaicIds.push(mapMosaicId(mosaicId));
+								tokenIds.push(mapTokenId(mosaicId));
 						});
 					},
 					namespace: value => {
@@ -539,7 +666,7 @@ export const getUnresolvedIdsFromTransactions = (transactions, config) => {
 	});
 
 	return {
-		mosaicIds: [...new Set(mosaicIds.flat())],
+		tokenIds: [...new Set(tokenIds.flat())],
 		namespaceIds: [...new Set(namespaceIds.flat())],
 		addresses
 	};

@@ -1,0 +1,112 @@
+import {
+	AccountRow,
+	ButtonPlain,
+	Card,
+	CopyButtonContainer,
+	Divider,
+	Field,
+	Spacer,
+	Stack,
+	StyledText,
+	TokenBalanceRow
+} from '@/app/components';
+import { PlatformUtils } from '@/app/lib/platform/PlatformUtils';
+import { $t } from '@/app/localization';
+import { SwapSideType } from '@/app/screens/bridge/types/Bridge';
+import { Colors } from '@/app/styles';
+import { createExplorerTransactionUrl } from '@/app/utils';
+
+/** @typedef {import('@/app/screens/bridge/types/Bridge').SwapSideTypeValue} SwapSideTypeValue */
+/** @typedef {import('@/app/types/Account').AccountDisplayData} AccountDisplayData */
+/** @typedef {import('@/app/types/Network').NetworkIdentifier} NetworkIdentifier */
+/** @typedef {import('@/app/types/Network').ChainName} ChainName */
+/** @typedef {import('@/app/types/Token').TokenDisplayData} TokenDisplayData */
+
+/**
+ * SwapSideDetails component. Shows details for a single swap side, such as the token details,
+ * account address, transaction hash and block explorer link.
+ * @param {object} props - Component props.
+ * @param {SwapSideTypeValue} props.type - The side type (source or target).
+ * @param {ChainName} props.chainName - The blockchain name.
+ * @param {NetworkIdentifier} props.networkIdentifier - The network identifier.
+ * @param {TokenDisplayData} props.token - Token information. A null amount shows the amount placeholder.
+ * @param {AccountDisplayData|null} props.account - Account information.
+ * @param {string|null} props.transactionHash - The transaction hash.
+ * @returns {import('react').ReactNode} SwapSideDetails component.
+ */
+export const SwapSideDetails = ({ type, chainName, networkIdentifier, token, account, transactionHash }) => {
+	const emptyValuePlaceholder = $t('fieldValue_na');
+
+	// Account
+	const isAccountVisible = !!account;
+	const accountTitle = type === SwapSideType.SOURCE
+		? $t('fieldTitle_senderAddress')
+		: $t('fieldTitle_recipientAddress');
+
+	// Transaction hash
+	const isTransactionVisible = !!transactionHash;
+
+	// Block explorer
+	const explorerUrl = createExplorerTransactionUrl(
+		chainName,
+		networkIdentifier,
+		transactionHash
+	);
+	const openBlockExplorer = () => PlatformUtils.openLink(explorerUrl);
+
+	return (
+		<Card>
+			<Spacer>
+				<Stack>
+					<TokenBalanceRow
+						name={token.nameText}
+						imageId={token.imageId}
+						amount={token.amount}
+						size="l"
+					/>
+					<Divider color={Colors.Semantic.background.tertiary.lighter} />
+					<Field title={$t('fieldTitle_chainName')}>
+						<StyledText>
+							{chainName}
+						</StyledText>
+					</Field>
+					<Field title={accountTitle}>
+						{isAccountVisible ? (
+							<CopyButtonContainer value={account.address} isStretched>
+								<AccountRow
+									address={account.address}
+									name={account.name}
+									imageId={account.imageId}
+								/>
+							</CopyButtonContainer>
+						) : (
+							<StyledText>
+								{emptyValuePlaceholder}
+							</StyledText>
+						)}
+					</Field>
+					<Field title={$t('fieldTitle_transactionHash')}>
+						{isTransactionVisible ? (
+							<CopyButtonContainer value={transactionHash} isStretched>
+								<StyledText>
+									{transactionHash}
+								</StyledText>
+							</CopyButtonContainer>
+						) : (
+							<StyledText>
+								{emptyValuePlaceholder}
+							</StyledText>
+						)}
+					</Field>
+					{isTransactionVisible && (
+						<ButtonPlain
+							icon="block-explorer"
+							text={$t('button_openTransactionInExplorer')}
+							onPress={openBlockExplorer}
+						/>
+					)}
+				</Stack>
+			</Spacer>
+		</Card>
+	);
+};

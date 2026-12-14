@@ -3,24 +3,34 @@ import IconTransactionType from './IconTransactionType';
 import ValueAge from './ValueAge';
 import ValueMosaic from './ValueMosaic';
 import ValueTransactionHash from './ValueTransactionHash';
-import styles from '@/styles/components/RecentTransactions.module.scss';
+import { TRANSACTION_GROUP } from '@/app/constants';
+import styles from '@/app/styles/components/RecentTransactions.module.scss';
+import { createAssetURL } from '@/app/utils';
+import { getTransactionTypeInfo } from '@/variant/transaction/transaction-types';
+import { isTransactionAwaitingSignatures } from '@/variant/utils/transactions';
 import { useTranslation } from 'next-i18next';
 
-const TransactionPreview = ({ type, group, signer, hash, timestamp, amount, blockTime }) => {
+const TransactionPreview = ({ type, group, senderAddress, hash, timestamp, amount, blockTime }) => {
 	const { t } = useTranslation();
-	const typeText = t(`transactionType_${type}`);
-	const labelSenderText = t('table_field_sender');
-	const isUnconfirmed = group === 'unconfirmed';
-	const title = `${typeText}\n${labelSenderText}: ${signer}`;
+	const typeText = t(getTransactionTypeInfo(type).localeKey);
+	const labelSenderText = t('table_field_senderAddress');
+	const isUnconfirmed = group !== TRANSACTION_GROUP.CONFIRMED;
+	const isAwaitingSignatures = isTransactionAwaitingSignatures({ type, group });
+	const title = `${typeText}\n${labelSenderText}: ${senderAddress}`;
 
 	return (
 		<div className={styles.transactionPreview} title={title}>
-			{isUnconfirmed && <CustomImage src="/images/transaction/pending.svg" alt="Unconfirmed" className={styles.icon} />}
+			{isUnconfirmed && (
+				<CustomImage src={createAssetURL('/images/transaction/pending.svg')} alt="Unconfirmed" className={styles.icon} />
+			)}
 			{!isUnconfirmed && <IconTransactionType value={type} />}
 			<div className={styles.info}>
 				<div className={styles.type}>{typeText}</div>
 				{!!hash && <ValueTransactionHash value={hash} />}
-				{isUnconfirmed && <span>{t('value_transactionConfirmationTime', { value: blockTime })}</span>}
+				{isUnconfirmed && !isAwaitingSignatures && (
+					<span>{t('value_transactionConfirmationTime', { value: blockTime })}</span>
+				)}
+				{isAwaitingSignatures && <span>{t('label_awaitingCosignatures')}</span>}
 				{!isUnconfirmed && <ValueAge value={timestamp} />}
 			</div>
 			<div className={styles.amount}>
@@ -30,7 +40,7 @@ const TransactionPreview = ({ type, group, signer, hash, timestamp, amount, bloc
 	);
 };
 
-const RecentTransactions = ({ data, blockTime, group }) => {
+const RecentTransactions = ({ data, blockTime }) => {
 	const { t } = useTranslation('common');
 
 	return (
@@ -38,12 +48,10 @@ const RecentTransactions = ({ data, blockTime, group }) => {
 			{data.map((item, key) => (
 				<TransactionPreview
 					type={item.type}
-					signer={item.signer}
-					group={group}
+					senderAddress={item.senderAddress}
+					group={item.group}
 					hash={item.hash}
-					deadline={item.deadline}
 					timestamp={item.timestamp}
-					fee={item.fee}
 					amount={item.amount}
 					blockTime={blockTime}
 					key={key}

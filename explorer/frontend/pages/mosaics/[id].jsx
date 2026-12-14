@@ -1,24 +1,24 @@
-import { fetchAccountPage } from '@/api/accounts';
-import { fetchChainHight } from '@/api/blocks';
-import { fetchMosaicInfo } from '@/api/mosaics';
-import { fetchTransactionPage } from '@/api/transactions';
-import Avatar from '@/components/Avatar';
-import Field from '@/components/Field';
-import FieldTimestamp from '@/components/FieldTimestamp';
-import ItemTransactionMobile from '@/components/ItemTransactionMobile';
-import Progress from '@/components/Progress';
-import Section from '@/components/Section';
-import Table from '@/components/Table';
-import ValueAccount from '@/components/ValueAccount';
-import ValueCopy from '@/components/ValueCopy';
-import ValueLabel from '@/components/ValueLabel';
-import ValueList from '@/components/ValueList';
-import ValueMosaic from '@/components/ValueMosaic';
-import ValueTimestamp from '@/components/ValueTimestamp';
-import ValueTransactionHash from '@/components/ValueTransactionHash';
-import ValueTransactionType from '@/components/ValueTransactionType';
-import styles from '@/styles/pages/MosaicInfo.module.scss';
-import { createPageHref, nullableValueToText, usePagination } from '@/utils';
+import { fetchAccountPage } from '@/app/api/accounts';
+import { fetchChainHight } from '@/app/api/blocks';
+import { fetchMosaicInfo } from '@/app/api/mosaics';
+import { fetchTransactionPage } from '@/app/api/transactions';
+import Avatar from '@/app/components/Avatar';
+import Field from '@/app/components/Field';
+import FieldTimestamp from '@/app/components/FieldTimestamp';
+import ItemTransactionMobile from '@/app/components/ItemTransactionMobile';
+import Progress from '@/app/components/Progress';
+import Section from '@/app/components/Section';
+import Table from '@/app/components/Table';
+import ValueAccount from '@/app/components/ValueAccount';
+import ValueCopy from '@/app/components/ValueCopy';
+import ValueLabel from '@/app/components/ValueLabel';
+import ValueList from '@/app/components/ValueList';
+import ValueMosaic from '@/app/components/ValueMosaic';
+import ValueTimestamp from '@/app/components/ValueTimestamp';
+import ValueTransactionHash from '@/app/components/ValueTransactionHash';
+import ValueTransactionType from '@/app/components/ValueTransactionType';
+import styles from '@/app/styles/pages/MosaicInfo.module.scss';
+import { createPageHref, nullableValueToText, usePagination } from '@/app/utils';
 import Head from 'next/head';
 import Link from 'next/link';
 import { useTranslation } from 'next-i18next';
@@ -86,12 +86,12 @@ const MosaicInfo = ({ mosaicInfo, preloadedTransactions, preloadedAccounts }) =>
 			renderValue: value => <ValueTransactionType value={value} />
 		},
 		{
-			key: 'sender',
+			key: 'senderAddress',
 			size: '20rem',
 			renderValue: value => <ValueAccount address={value} size="md" />
 		},
 		{
-			key: 'recipient',
+			key: 'recipientAddress',
 			size: '20rem',
 			renderValue: value => <ValueAccount address={value} size="md" />
 		},
@@ -158,7 +158,9 @@ const MosaicInfo = ({ mosaicInfo, preloadedTransactions, preloadedAccounts }) =>
 				<Section className="layout-align-end" cardClassName={styles.secondSectionCard}>
 					<div className="layout-flex-col-fields">
 						<Field title={t('field_mosaic_namespace')} description={t('field_mosaic_namespace_description')}>
-							<Link href={createPageHref('namespaces', mosaicInfo.rootNamespaceName)}>{mosaicInfo.namespaceName}</Link>
+							<Link href={createPageHref('namespaces', mosaicInfo.rootNamespaceName)}>
+								{mosaicInfo.namespaceName.split('.').slice(0, -1).join('.') || mosaicInfo.namespaceName}
+							</Link>
 						</Field>
 						<Field title={t('field_supply')} description={t('field_supply_description')}>
 							{mosaicInfo.supply}

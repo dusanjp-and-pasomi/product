@@ -1,10 +1,12 @@
 import Avatar from './Avatar';
 import CustomImage from './CustomImage';
-import config from '@/config';
-import { ACCOUNT_STATE_CHANGE_ACTION, TRANSACTION_DIRECTION } from '@/constants';
-import styles from '@/styles/components/ValueMosaic.module.scss';
-import { createPageHref, handleNavigationItemClick, numberToString } from '@/utils';
+import config from '@/app/config';
+import { ACCOUNT_STATE_CHANGE_ACTION, TRANSACTION_DIRECTION } from '@/app/constants';
+import styles from '@/app/styles/components/ValueMosaic.module.scss';
+import { createAssetURL, createPageHref, handleNavigationItemClick, numberToString } from '@/app/utils';
 import Link from 'next/link';
+
+const EMPTY_AMOUNT_TEXT = '-';
 
 const ValueMosaic = ({
 	mosaicName,
@@ -28,17 +30,19 @@ const ValueMosaic = ({
 		[ACCOUNT_STATE_CHANGE_ACTION.SEND]: styles.outgoing
 	};
 	const directionStyle = directionStyleMap[direction];
+	const isMediumSize = size === 'md';
+	const isAmountMissing = amount === null;
 	const isAmountExist = !isNaN(amount) && amount !== null;
 	const [integer, decimal] = isAmountExist ? amount.toString().split('.') : ['-'];
-	const finalMosaicId = isNative ? config.NATIVE_MOSAIC_ID : mosaicId;
+	const finalMosaicId = isNative ? config.PUBLIC_NATIVE_MOSAIC_ID : mosaicId;
 
-	if (finalMosaicId === config.NATIVE_MOSAIC_ID) {
-		displayedName = isTickerShown ? config.NATIVE_MOSAIC_TICKER : '';
-		imageSrc = '/images/icon-mosaic-native.svg';
-		title = amount ? `${amount} ${config.NATIVE_MOSAIC_TICKER}` : '';
+	if (finalMosaicId === config.PUBLIC_NATIVE_MOSAIC_ID) {
+		displayedName = isTickerShown ? config.PUBLIC_NATIVE_MOSAIC_TICKER : '';
+		imageSrc = createAssetURL('/images/icon-mosaic-native.svg');
+		title = amount ? `${amount} ${config.PUBLIC_NATIVE_MOSAIC_TICKER}` : '';
 	} else {
 		displayedName = mosaicName;
-		imageSrc = '/images/icon-mosaic-custom.svg';
+		imageSrc = createAssetURL('/images/icon-mosaic-custom.svg');
 		title = amount ? `${amount} ${mosaicName}` : '';
 	}
 
@@ -46,7 +50,10 @@ const ValueMosaic = ({
 		handleNavigationItemClick(e, onClick, finalMosaicId, isNavigationDisabled);
 	};
 
-	return size === 'md' ? (
+	if (isAmountMissing && !isMediumSize)
+		return <div className={className}>{EMPTY_AMOUNT_TEXT}</div>;
+
+	return isMediumSize ? (
 		<Link
 			className={`${styles.valueMosaic} ${styles.containerMd} ${className}`}
 			href={createPageHref('mosaics', finalMosaicId)}

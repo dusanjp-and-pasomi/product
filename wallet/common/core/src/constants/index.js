@@ -7,6 +7,7 @@ export const ControllerEventName = {
 	STATE_CHANGE: 'wc:state.change',
 	WALLET_CLEAR: 'wc:wallet.logout',
 	WALLET_CREATE: 'wc:wallet.login',
+	NEW_BLOCK: 'wc:block.new',
 	NEW_TRANSACTION_CONFIRMED: 'wc:transaction.add.confirmed',
 	NEW_TRANSACTION_UNCONFIRMED: 'wc:transaction.add.unconfirmed',
 	NEW_TRANSACTION_PARTIAL: 'wc:transaction.add.partial',
@@ -45,6 +46,13 @@ export const ErrorCode = {
 	CONTROLLER_ERROR: 'error_controller'
 };
 
+export const BridgeEstimationErrorCode = {
+	AMOUNT_LOW: 'amount_low',
+	REQUEST_LIMIT_EXCEEDED: 'request_limit_exceeded',
+	DAILY_LIMIT_EXCEEDED: 'daily_limit_exceeded',
+	INSUFFICIENT_LIQUIDITY: 'insufficient_liquidity'
+};
+
 export const NetworkConnectionStatus = {
 	INITIAL: 'initial',
 	CONNECTED: 'connected',
@@ -67,9 +75,29 @@ export const TransactionGroup = {
 	FAILED: 'failed'
 };
 
+// Chain-agnostic transaction message kind.
+// Used for easier detecting message type without dealing with the chain-specific raw message type values.
+export const MessageKind = {
+	PLAIN: 'plain',
+	ENCRYPTED: 'encrypted',
+	RAW: 'raw'
+};
+
+export const HttpMethod = {
+	GET: 'GET',
+	POST: 'POST',
+	PUT: 'PUT'
+};
+
+export const CacheMode = {
+	CACHE: 'cache',
+	DEDUP: 'dedup'
+};
+
 export const REQUIRED_API_METHODS = [
 	'account.fetchAccountInfo',
 	'transaction.fetchAccountTransactions',
+	'transaction.fetchAccountTransaction',
 	'transaction.fetchTransactionStatus',
 	'transaction.announceTransaction',
 	'transaction.announceTransactionBundle',

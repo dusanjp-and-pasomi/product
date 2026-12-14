@@ -1,17 +1,18 @@
-import { accountPageResult } from '../test-utils/accounts';
+import { accountHarvestedBlockPageResult, accountPageResult } from '../test-utils/accounts';
 import { blockPageResult } from '../test-utils/blocks';
 import { transactionPageResult } from '../test-utils/transactions';
 import {
 	arrayToText,
 	createExpirationLabel,
-	createMosaicName,
 	decodeTransactionMessage,
 	formatAccountCSV,
 	formatBlockCSV,
 	formatDate,
+	formatHarvestedBlockCSV,
 	formatMosaicCSV,
 	formatTransactionCSV,
 	formatTransactionChart,
+	formatTransactionsPerBlock,
 	getRootNamespaceName,
 	nullableValueToText,
 	numberToShortString,
@@ -19,7 +20,7 @@ import {
 	transactionChartFilterToType,
 	truncateDecimals,
 	truncateString
-} from '@/utils/common';
+} from '@/app/utils/common';
 
 beforeEach(() => {
 	Date.prototype.getTimezoneOffset = function () {
@@ -224,6 +225,39 @@ describe('utils/common', () => {
 		});
 	});
 
+	describe('formatTransactionsPerBlock', () => {
+		const runFormatTransactionsPerBlockTest = (value, expectedResult) => {
+			// Act:
+			const result = formatTransactionsPerBlock(value);
+
+			//Assert:
+			expect(result).toBe(expectedResult);
+		};
+
+		it('keeps two decimals for values below one', () => {
+			runFormatTransactionsPerBlockTest(0.0042, 0);
+			runFormatTransactionsPerBlockTest(0.2, 0.2);
+			runFormatTransactionsPerBlockTest(0.239, 0.23);
+		});
+
+		it('keeps one decimal for values between one and five', () => {
+			runFormatTransactionsPerBlockTest(1, 1);
+			runFormatTransactionsPerBlockTest(2.37, 2.3);
+			runFormatTransactionsPerBlockTest(4.99, 4.9);
+		});
+
+		it('rounds to an integer for values of five or more', () => {
+			runFormatTransactionsPerBlockTest(5, 5);
+			runFormatTransactionsPerBlockTest(12.6, 13);
+			runFormatTransactionsPerBlockTest(120.4, 120);
+		});
+
+		it('returns an empty string for non-numeric values', () => {
+			runFormatTransactionsPerBlockTest(NaN, '');
+			runFormatTransactionsPerBlockTest(undefined, '');
+		});
+	});
+
 	describe('truncateString', () => {
 		const runTruncateStringTest = (value, type, expectedResult) => {
 			// Act:
@@ -398,21 +432,6 @@ describe('utils/common', () => {
 		});
 	});
 
-	describe('createMosaicName', () => {
-		it('returns mosaic name using 2 strings separated with dot', () => {
-			// Arrange:
-			const namespaceId = 'namespace';
-			const mosaicId = 'mosaic';
-			const expectedResult = 'namespace.mosaic';
-
-			// Act:
-			const result = createMosaicName(namespaceId, mosaicId);
-
-			// Assert:
-			expect(result).toBe(expectedResult);
-		});
-	});
-
 	describe('CSV export formatters', () => {
 		const runFormatDateTest = (formatter, dataRow, expectedResult) => {
 			// Arrange:
@@ -428,11 +447,12 @@ describe('utils/common', () => {
 		it('returns formatted data row containing transaction info', () => {
 			// Arrange:
 			const formatter = formatTransactionCSV;
-			const dataRow = transactionPageResult.data[15];
+			const dataRow = transactionPageResult.data.find(item =>
+				item.hash === '455DEFE751CBD146A094F4717219E6687ED49A838D028D95E4C5F52938E0B285');
 			const expectedResult = {
-				translated_table_field_type: 'translated_transactionType_TRANSFER',
-				translated_table_field_sender: 'NBFQ6XFBKB3DHJCFDKCMJI5MZ53HFQ56AKDLY4JK',
-				translated_table_field_recipient: 'NBAPJNCPMLPRB3L76GCMO42XRAG4WKYFWMDULIKM',
+				translated_table_field_type: 'translated_transactionType_transfer',
+				translated_table_field_senderAddress: 'NBFQ6XFBKB3DHJCFDKCMJI5MZ53HFQ56AKDLY4JK',
+				translated_table_field_recipientAddress: 'NBAPJNCPMLPRB3L76GCMO42XRAG4WKYFWMDULIKM',
 				translated_table_field_amount: 196.998614,
 				translated_table_field_fee: 0.1,
 				translated_table_field_timestamp: '2024-03-30 00:57:04',
@@ -454,7 +474,7 @@ describe('utils/common', () => {
 				translated_table_field_balance: 2014883839.88001,
 				translated_table_field_importance: 21.075431784224506,
 				translated_table_field_isMultisig: 'translated_value_false',
-				translated_table_field_isHarvestingActive: 'translated_value_false',
+				translated_table_field_isHarvestingActive: 'translated_value_true',
 				translated_table_field_description: null
 			};
 
@@ -471,6 +491,21 @@ describe('utils/common', () => {
 				translated_table_field_harvester: 'NDE6Y5WNLHID5KRYN3AVNQ7U52XDXLQPHLXHV3OE',
 				translated_table_field_transactionCount: 0,
 				translated_table_field_totalFee: 0,
+				translated_table_field_timestamp: '2024-03-30 01:06:25'
+			};
+
+			// Act + Assert:
+			runFormatDateTest(formatter, dataRow, expectedResult);
+		});
+
+		it('returns formatted data row containing harvested block info', () => {
+			// Arrange:
+			const formatter = formatHarvestedBlockCSV;
+			const dataRow = accountHarvestedBlockPageResult.data[0];
+			const expectedResult = {
+				translated_table_field_height: 4695085,
+				translated_table_field_type: 'translated_rewardType_harvesting',
+				translated_table_field_amount: 0.25,
 				translated_table_field_timestamp: '2024-03-30 01:06:25'
 			};
 

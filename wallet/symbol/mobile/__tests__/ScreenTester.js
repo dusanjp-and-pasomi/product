@@ -1,5 +1,6 @@
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import React from 'react';
+import { RefreshControl, SectionList } from 'react-native';
 
 /**
  * A helper class to facilitate testing of React Native screens.
@@ -12,12 +13,23 @@ export class ScreenTester {
 
 	/**
 	 * Creates an instance of ScreenTester.
-	 * 
+	 *
 	 * @param {React.Component} Screen - The screen component to test.
-	 * @param {Object} props - Props to pass to the screen component.
+	 * @param {object} props - Props to pass to the screen component.
 	 */
 	constructor(Screen, props = {}) {
+		this.Screen = Screen;
 		this.renderer = render(<Screen {...props} />);
+	};
+
+	/**
+	 * Re-renders the screen with new props.
+	 *
+	 * @param {object} props - The new props to render the screen with.
+	 */
+	updateProps = props => {
+		const { Screen } = this;
+		this.renderer.rerender(<Screen {...props} />);
 	};
 
 	/**
@@ -91,7 +103,7 @@ export class ScreenTester {
 		const { getByLabelText} = this.renderer;
 		const element = getByLabelText(label);
 
-		expect(element.props.accessibilityValue).toBe(expectedValue);
+		expect(element.props.accessibilityValue).toEqual(expectedValue);
 	};
 
 	/**
@@ -219,8 +231,34 @@ export class ScreenTester {
 	};
 
 	/**
+	 * Asserts that the number of elements found by testID, text, or accessibility label matches the expected count.
+	 *
+	 * @param {string} value - The testID, text, or accessibility label to search for.
+	 * @param {number} count - The expected number of elements.
+	 * @param {'testId'|'text'|'label'} [by='testId'] - Method to find the elements.
+	 */
+	expectElementCount = (value, count, by = 'testId') => {
+		const { queryAllByTestId, queryAllByText, queryAllByLabelText } = this.renderer;
+		let elements;
+		switch (by) {
+		case 'text':
+			elements = queryAllByText(value);
+			break;
+		case 'label':
+			elements = queryAllByLabelText(value);
+			break;
+		case 'testId':
+		default:
+			elements = queryAllByTestId(value);
+			break;
+		}
+
+		expect(elements.length).toBe(count);
+	};
+
+	/**
 	 * Asserts that an input with the specified value is present on the screen.
-	 * 
+	 *
 	 * @param {string} value - The value to check for.
 	 */
 	expectInputValue = value => {
@@ -231,7 +269,7 @@ export class ScreenTester {
 	/**
 	 * Finds if an element or any of its ancestors has a disabled prop set to true.
 	 * 
-	 * @param {Object} element - The element to check.
+	 * @param {object} element - The element to check.
 	 * @param {number} maxDepth - Maximum depth to traverse up the tree.
 	 * @returns {boolean} Whether the element or any ancestor is disabled.
 	 */
@@ -285,8 +323,26 @@ export class ScreenTester {
 	};
 
 	/**
+	 * Simulates the pull-to-refresh gesture on the screen scroll container.
+	 */
+	pullToRefresh = () => {
+		const refreshControl = this.renderer.UNSAFE_getByType(RefreshControl);
+		fireEvent(refreshControl, 'refresh');
+	};
+
+	/**
+	 * Simulates the screen list reaching its end (the infinite scroll next page trigger).
+	 */
+	scrollListToEnd = () => {
+		const sectionList = this.renderer.UNSAFE_getByType(SectionList);
+		act(() => {
+			sectionList.props.onEndReached({ distanceFromEnd: 0 });
+		});
+	};
+
+	/**
 	 * Advances timers by a specified time to simulate waiting.
-	 * 
+	 *
 	 * @param {number} time - The time in milliseconds to advance timers by. Default is 2000ms.
 	 */
 	waitForTimer = async (time = 2000) => {
@@ -298,7 +354,7 @@ export class ScreenTester {
 	/**
 	 * Waits for the expected condition to be met.
 	 * 
-	 * @param {function} callback - The callback function to wait for.
+	 * @param {Function} callback - The callback function to wait for.
 	 */
 	waitFor = async callback => {
 		await waitFor(callback);

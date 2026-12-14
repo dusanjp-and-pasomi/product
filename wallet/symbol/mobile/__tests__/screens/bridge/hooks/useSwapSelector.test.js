@@ -1,5 +1,4 @@
 import { useSwapSelector } from '@/app/screens/bridge/hooks/useSwapSelector';
-import { BridgeMode } from '@/app/screens/bridge/types/Bridge';
 import { AccountFixtureBuilder } from '__fixtures__/local/AccountFixtureBuilder';
 import { NetworkPropertiesFixtureBuilder } from '__fixtures__/local/NetworkPropertiesFixtureBuilder';
 import { TokenFixtureBuilder } from '__fixtures__/local/TokenFixtureBuilder';
@@ -14,8 +13,9 @@ const CHAIN_NAME_SYMBOL = 'symbol';
 const CHAIN_NAME_ETHEREUM = 'ethereum';
 const NETWORK_IDENTIFIER = 'testnet';
 
-const BRIDGE_ID_XYM_TO_WXYM = 'symbol-xym-ethereum-wxym';
+const BRIDGE_ID_XYM_TO_BXYM = 'symbol-xym-ethereum-bxym';
 const BRIDGE_ID_XYM_TO_ETH = 'symbol-xym-ethereum-eth';
+const BRIDGE_ID_ETH_TO_BXYM = 'ethereum-eth-ethereum-bxym';
 
 // Account Fixtures
 
@@ -55,14 +55,17 @@ const ethereumWalletController = createWalletControllerMock({
 
 // Bridge Fixtures
 
-const createBridgeMock = id => ({
+const createBridgeMock = (id, stepPairs = []) => ({
 	id,
+	steps: stepPairs.length,
+	getPairForStep: jest.fn(stepIndex => stepPairs[stepIndex]),
 	estimateFee: jest.fn(),
 	createTransaction: jest.fn()
 });
 
-const bridgeXymToWxym = createBridgeMock(BRIDGE_ID_XYM_TO_WXYM);
+const bridgeXymToBxym = createBridgeMock(BRIDGE_ID_XYM_TO_BXYM);
 const bridgeXymToEth = createBridgeMock(BRIDGE_ID_XYM_TO_ETH);
+const bridgeEthToBxym = createBridgeMock(BRIDGE_ID_ETH_TO_BXYM);
 
 // Token Fixtures
 
@@ -71,7 +74,7 @@ const swapTokenXym = TokenFixtureBuilder
 	.setAmount('1000000000')
 	.build();
 
-const swapTokenWxym = TokenFixtureBuilder
+const swapTokenBxym = TokenFixtureBuilder
 	.createWithToken(CHAIN_NAME_ETHEREUM, NETWORK_IDENTIFIER, 1)
 	.setAmount('500000000')
 	.build();
@@ -95,8 +98,8 @@ const swapSideSymbolXym = {
 	walletController: symbolWalletController
 };
 
-const swapSideEthereumWxym = {
-	token: swapTokenWxym,
+const swapSideEthereumBxym = {
+	token: swapTokenBxym,
 	chainName: CHAIN_NAME_ETHEREUM,
 	networkIdentifier: NETWORK_IDENTIFIER,
 	walletController: ethereumWalletController
@@ -111,38 +114,40 @@ const swapSideEthereumEth = {
 
 // Swap Pair Fixtures
 
-const swapPairXymToWxym = {
+const swapPairXymToBxym = {
 	source: swapSideSymbolXym,
-	target: swapSideEthereumWxym,
-	bridge: bridgeXymToWxym,
-	mode: BridgeMode.WRAP
+	target: swapSideEthereumBxym,
+	bridge: bridgeXymToBxym
 };
 
-const swapPairWxymToXym = {
-	source: swapSideEthereumWxym,
+const swapPairBxymToXym = {
+	source: swapSideEthereumBxym,
 	target: swapSideSymbolXym,
-	bridge: bridgeXymToWxym,
-	mode: BridgeMode.UNWRAP
+	bridge: bridgeXymToBxym
 };
 
 const swapPairXymToEth = {
 	source: swapSideSymbolXym,
 	target: swapSideEthereumEth,
-	bridge: bridgeXymToEth,
-	mode: BridgeMode.WRAP
+	bridge: bridgeXymToEth
 };
 
 const swapPairEthToXym = {
 	source: swapSideEthereumEth,
 	target: swapSideSymbolXym,
-	bridge: bridgeXymToEth,
-	mode: BridgeMode.UNWRAP
+	bridge: bridgeXymToEth
 };
 
-const swapPairXymToWxymUpdated = {
-	...swapPairXymToWxym,
+const swapPairEthToBxym = {
+	source: swapSideEthereumEth,
+	target: swapSideEthereumBxym,
+	bridge: bridgeEthToBxym
+};
+
+const swapPairXymToBxymUpdated = {
+	...swapPairXymToBxym,
 	source: {
-		...swapPairXymToWxym.source,
+		...swapPairXymToBxym.source,
 		token: swapTokenXymUpdated
 	}
 };
@@ -150,19 +155,23 @@ const swapPairXymToWxymUpdated = {
 // Pair Collections
 
 const pairsEmpty = [];
-const pairsSingleWxym = [swapPairXymToWxym];
-const pairsBidirectionalWxym = [swapPairXymToWxym, swapPairWxymToXym];
+const pairsSingleBxym = [swapPairXymToBxym];
+const pairsBidirectionalBxym = [swapPairXymToBxym, swapPairBxymToXym];
 const pairsAll = [
-	swapPairXymToWxym,
-	swapPairWxymToXym,
+	swapPairXymToBxym,
+	swapPairBxymToXym,
 	swapPairXymToEth,
 	swapPairEthToXym
 ];
+// bXYM is never a source; the first pair starts from ETH
+const pairsEthToXymFirst = [swapPairEthToXym, swapPairXymToBxym];
+// ETH is a source, but XYM is not one of its targets
+const pairsXymToEthToBxym = [swapPairXymToEth, swapPairEthToBxym];
 
 // Hook Helpers
 
 const createHookParams = overrides => ({
-	pairs: pairsBidirectionalWxym,
+	pairs: pairsBidirectionalBxym,
 	defaultSourceChainName: CHAIN_NAME_SYMBOL,
 	...overrides
 });
@@ -177,7 +186,7 @@ describe('hooks/useSwapSelector', () => {
 		contract: {
 			isReady: 'boolean',
 			bridge: 'object',
-			mode: 'string',
+			steps: 'array',
 			source: 'object',
 			target: 'object',
 			sourceList: 'array',
@@ -199,7 +208,6 @@ describe('hooks/useSwapSelector', () => {
 				expect(hookTester.currentResult.source).toStrictEqual(expected.source);
 				expect(hookTester.currentResult.target).toStrictEqual(expected.target);
 				expect(hookTester.currentResult.bridge).toStrictEqual(expected.bridge);
-				expect(hookTester.currentResult.mode).toStrictEqual(expected.mode);
 				expect(hookTester.currentResult.isReady).toBe(expected.isReady);
 			});
 		};
@@ -215,21 +223,19 @@ describe('hooks/useSwapSelector', () => {
 					source: null,
 					target: null,
 					bridge: null,
-					mode: null,
 					isReady: false
 				}
 			},
 			{
 				description: 'falls back to first pair when default source chain is not found',
 				config: {
-					pairs: pairsSingleWxym,
+					pairs: pairsSingleBxym,
 					defaultSourceChainName: 'unknown-chain'
 				},
 				expected: {
-					source: swapPairXymToWxym.source,
-					target: swapPairXymToWxym.target,
-					bridge: bridgeXymToWxym,
-					mode: BridgeMode.WRAP,
+					source: swapPairXymToBxym.source,
+					target: swapPairXymToBxym.target,
+					bridge: bridgeXymToBxym,
 					isReady: true
 				}
 			}
@@ -253,33 +259,30 @@ describe('hooks/useSwapSelector', () => {
 				expect(hookTester.currentResult.target.chainName).toBe(expected.targetChainName);
 				expect(hookTester.currentResult.target.token.id).toBe(expected.targetTokenId);
 				expect(hookTester.currentResult.bridge).toBe(expected.bridge);
-				expect(hookTester.currentResult.mode).toBe(expected.mode);
 			});
 		};
 
 		const defaultSelectionTests = [
 			{
 				description: 'selects wrap direction for symbol as default source',
-				config: { pairs: pairsBidirectionalWxym, defaultSourceChainName: CHAIN_NAME_SYMBOL },
+				config: { pairs: pairsBidirectionalBxym, defaultSourceChainName: CHAIN_NAME_SYMBOL },
 				expected: {
 					sourceChainName: CHAIN_NAME_SYMBOL,
 					sourceTokenId: swapTokenXym.id,
 					targetChainName: CHAIN_NAME_ETHEREUM,
-					targetTokenId: swapTokenWxym.id,
-					bridge: bridgeXymToWxym,
-					mode: BridgeMode.WRAP
+					targetTokenId: swapTokenBxym.id,
+					bridge: bridgeXymToBxym
 				}
 			},
 			{
 				description: 'selects unwrap direction for ethereum as default source',
-				config: { pairs: pairsBidirectionalWxym, defaultSourceChainName: CHAIN_NAME_ETHEREUM },
+				config: { pairs: pairsBidirectionalBxym, defaultSourceChainName: CHAIN_NAME_ETHEREUM },
 				expected: {
 					sourceChainName: CHAIN_NAME_ETHEREUM,
-					sourceTokenId: swapTokenWxym.id,
+					sourceTokenId: swapTokenBxym.id,
 					targetChainName: CHAIN_NAME_SYMBOL,
 					targetTokenId: swapTokenXym.id,
-					bridge: bridgeXymToWxym,
-					mode: BridgeMode.UNWRAP
+					bridge: bridgeXymToBxym
 				}
 			}
 		];
@@ -314,7 +317,6 @@ describe('hooks/useSwapSelector', () => {
 				expect(hookTester.currentResult.sourceList).toStrictEqual(expected.sourceList);
 				expect(hookTester.currentResult.targetList).toStrictEqual(expected.targetList);
 				expect(hookTester.currentResult.bridge).toBe(expected.bridge);
-				expect(hookTester.currentResult.mode).toBe(expected.mode);
 				expect(hookTester.currentResult.isReady).toBe(expected.isReady);
 			});
 		};
@@ -323,17 +325,52 @@ describe('hooks/useSwapSelector', () => {
 			{
 				description: 'ignores invalid source selection and keeps current state',
 				config: {
-					pairs: pairsSingleWxym,
+					pairs: pairsSingleBxym,
 					defaultSourceChainName: CHAIN_NAME_SYMBOL,
 					changeSource: swapSideEthereumEth
 				},
 				expected: {
 					source: swapSideSymbolXym,
-					target: swapSideEthereumWxym,
+					target: swapSideEthereumBxym,
 					sourceList: [swapSideSymbolXym],
-					targetList: [swapSideEthereumWxym],
-					bridge: bridgeXymToWxym,
-					mode: BridgeMode.WRAP,
+					targetList: [swapSideEthereumBxym],
+					bridge: bridgeXymToBxym,
+					isReady: true
+				}
+			},
+			{
+				description: 'ignores invalid target selection and keeps current state',
+				config: {
+					pairs: pairsSingleBxym,
+					defaultSourceChainName: CHAIN_NAME_SYMBOL,
+					changeTarget: swapSideEthereumEth
+				},
+				expected: {
+					source: swapSideSymbolXym,
+					target: swapSideEthereumBxym,
+					sourceList: [swapSideSymbolXym],
+					targetList: [swapSideEthereumBxym],
+					bridge: bridgeXymToBxym,
+					isReady: true
+				}
+			},
+			{
+				description: 'changes source and falls back to its first target when the current target is unreachable',
+				config: {
+					pairs: pairsAll,
+					defaultSourceChainName: CHAIN_NAME_SYMBOL,
+					changeSource: swapSideEthereumBxym
+				},
+				expected: {
+					source: swapSideEthereumBxym,
+					target: swapSideSymbolXym,
+					sourceList: [
+						swapSideSymbolXym,
+						swapSideEthereumBxym,
+						swapSideEthereumEth
+					],
+					targetList: [swapSideSymbolXym],
+					bridge: bridgeXymToBxym,
 					isReady: true
 				}
 			},
@@ -347,36 +384,41 @@ describe('hooks/useSwapSelector', () => {
 				expected: {
 					source: swapSideSymbolXym,
 					target: swapSideEthereumEth,
-					sourceList: [swapSideSymbolXym],
+					sourceList: [
+						swapSideSymbolXym,
+						swapSideEthereumBxym,
+						swapSideEthereumEth
+					],
 					targetList: [
-						swapSideEthereumWxym,
+						swapSideEthereumBxym,
 						swapSideEthereumEth
 					],
 					bridge: bridgeXymToEth,
-					mode: BridgeMode.WRAP,
 					isReady: true
 				}
 			},
 			{
 				description: 'switches from wrap to unwrap by changing both source and target',
 				config: {
-					pairs: pairsBidirectionalWxym,
+					pairs: pairsBidirectionalBxym,
 					defaultSourceChainName: CHAIN_NAME_SYMBOL,
-					changeSource: swapSideEthereumWxym,
+					changeSource: swapSideEthereumBxym,
 					changeTarget: swapSideSymbolXym
 				},
 				expected: {
-					source: swapSideEthereumWxym,
+					source: swapSideEthereumBxym,
 					target: swapSideSymbolXym,
-					sourceList: [swapSideEthereumWxym],
+					sourceList: [
+						swapSideSymbolXym,
+						swapSideEthereumBxym
+					],
 					targetList: [swapSideSymbolXym],
-					bridge: bridgeXymToWxym,
-					mode: BridgeMode.UNWRAP,
+					bridge: bridgeXymToBxym,
 					isReady: true
 				}
 			},
 			{
-				description: 'changes ethereum source from WXYM to ETH keeping XYM target',
+				description: 'changes ethereum source from bXYM to ETH keeping XYM target',
 				config: {
 					pairs: pairsAll,
 					defaultSourceChainName: CHAIN_NAME_ETHEREUM,
@@ -386,12 +428,12 @@ describe('hooks/useSwapSelector', () => {
 					source: swapSideEthereumEth,
 					target: swapSideSymbolXym,
 					sourceList: [
-						swapSideEthereumWxym,
+						swapSideSymbolXym,
+						swapSideEthereumBxym,
 						swapSideEthereumEth
 					],
 					targetList: [swapSideSymbolXym],
 					bridge: bridgeXymToEth,
-					mode: BridgeMode.UNWRAP,
 					isReady: true
 				}
 			},
@@ -406,13 +448,16 @@ describe('hooks/useSwapSelector', () => {
 				expected: {
 					source: swapSideSymbolXym,
 					target: swapSideEthereumEth,
-					sourceList: [swapSideSymbolXym],
+					sourceList: [
+						swapSideSymbolXym,
+						swapSideEthereumBxym,
+						swapSideEthereumEth
+					],
 					targetList: [
-						swapSideEthereumWxym,
+						swapSideEthereumBxym,
 						swapSideEthereumEth
 					],
 					bridge: bridgeXymToEth,
-					mode: BridgeMode.WRAP,
 					isReady: true
 				}
 			}
@@ -428,11 +473,9 @@ describe('hooks/useSwapSelector', () => {
 			it(description, () => {
 				// Arrange:
 				const hookTester = new HookTester(useSwapSelector, [createHookParams({
-					pairs: pairsBidirectionalWxym,
+					pairs: config.pairs,
 					defaultSourceChainName: CHAIN_NAME_SYMBOL
 				})]);
-				const initialSource = hookTester.currentResult.source;
-				const initialTarget = hookTester.currentResult.target;
 
 				// Act:
 				for (let i = 0; i < config.reverseCount; i++) {
@@ -442,26 +485,36 @@ describe('hooks/useSwapSelector', () => {
 				}
 
 				// Assert:
-				if (expected.isFinalValuesReversed) {
-					expect(hookTester.currentResult.source).toStrictEqual(initialTarget);
-					expect(hookTester.currentResult.target).toStrictEqual(initialSource);
-				} else {
-					expect(hookTester.currentResult.source).toStrictEqual(initialSource);
-					expect(hookTester.currentResult.target).toStrictEqual(initialTarget);
-				}
+				expect(hookTester.currentResult.source).toStrictEqual(expected.source);
+				expect(hookTester.currentResult.target).toStrictEqual(expected.target);
 			});
 		};
 
 		const reverseTests = [
 			{
-				description: 'reverses source and target correctly',
-				config: { reverseCount: 1 },
-				expected: { isFinalValuesReversed: true }
+				description: 'reverses source and target when the reversed route exists',
+				config: { pairs: pairsBidirectionalBxym, reverseCount: 1 },
+				expected: { source: swapSideEthereumBxym, target: swapSideSymbolXym }
 			},
 			{
 				description: 'reverses back to initial state on second reverse',
-				config: { reverseCount: 2 },
-				expected: { isFinalValuesReversed: false }
+				config: { pairs: pairsBidirectionalBxym, reverseCount: 2 },
+				expected: { source: swapSideSymbolXym, target: swapSideEthereumBxym }
+			},
+			{
+				description: 'keeps the selection when no reversed route exists',
+				config: { pairs: pairsSingleBxym, reverseCount: 1 },
+				expected: { source: swapSideSymbolXym, target: swapSideEthereumBxym }
+			},
+			{
+				description: 'falls back to the first pair source when the target cannot be a source',
+				config: { pairs: pairsEthToXymFirst, reverseCount: 1 },
+				expected: { source: swapSideEthereumEth, target: swapSideSymbolXym }
+			},
+			{
+				description: 'falls back to the first target of the new source when the old source is not among its targets',
+				config: { pairs: pairsXymToEthToBxym, reverseCount: 1 },
+				expected: { source: swapSideEthereumEth, target: swapSideEthereumBxym }
 			}
 		];
 
@@ -474,7 +527,7 @@ describe('hooks/useSwapSelector', () => {
 		it('refreshes selected side balance when pairs are rerendered', async () => {
 			// Arrange:
 			const params = createHookParams({
-				pairs: pairsSingleWxym,
+				pairs: pairsSingleBxym,
 				defaultSourceChainName: CHAIN_NAME_SYMBOL
 			});
 			const hookTester = new HookTester(useSwapSelector, [params]);
@@ -482,7 +535,7 @@ describe('hooks/useSwapSelector', () => {
 			// Act:
 			act(() => {
 				hookTester.updateProps([{
-					pairs: [swapPairXymToWxymUpdated],
+					pairs: [swapPairXymToBxymUpdated],
 					defaultSourceChainName: CHAIN_NAME_SYMBOL
 				}]);
 			});
@@ -496,7 +549,7 @@ describe('hooks/useSwapSelector', () => {
 		it('resets hook state when pairs become empty', async () => {
 			// Arrange:
 			const params = createHookParams({
-				pairs: pairsBidirectionalWxym,
+				pairs: pairsBidirectionalBxym,
 				defaultSourceChainName: CHAIN_NAME_SYMBOL
 			});
 			const hookTester = new HookTester(useSwapSelector, [params]);
@@ -514,7 +567,6 @@ describe('hooks/useSwapSelector', () => {
 				expect(hookTester.currentResult.source).toBeNull();
 				expect(hookTester.currentResult.target).toBeNull();
 				expect(hookTester.currentResult.bridge).toBeNull();
-				expect(hookTester.currentResult.mode).toBeNull();
 				expect(hookTester.currentResult.sourceList).toStrictEqual([]);
 				expect(hookTester.currentResult.targetList).toStrictEqual([]);
 				expect(hookTester.currentResult.isReady).toBe(false);
@@ -537,10 +589,10 @@ describe('hooks/useSwapSelector', () => {
 			const previousSource = hookTester.currentResult.source;
 			const previousTarget = hookTester.currentResult.target;
 
-			// Act: Update pairs to only include WXYM pairs
+			// Act: Update pairs to only include bXYM pairs
 			act(() => {
 				hookTester.updateProps([{
-					pairs: pairsBidirectionalWxym,
+					pairs: pairsBidirectionalBxym,
 					defaultSourceChainName: CHAIN_NAME_SYMBOL
 				}]);
 			});
@@ -550,6 +602,54 @@ describe('hooks/useSwapSelector', () => {
 				expect(hookTester.currentResult.source).toBe(previousSource);
 				expect(hookTester.currentResult.target).toBe(previousTarget);
 			});
+		});
+	});
+
+	describe('route steps', () => {
+		// ETH -> XYM: Uniswap step, then bridge step
+		const firstStepPair = {
+			sourceWalletController: ethereumWalletController,
+			targetWalletController: ethereumWalletController,
+			sourceTokenInfo: swapTokenEth,
+			targetTokenInfo: swapTokenBxym
+		};
+		const secondStepPair = {
+			sourceWalletController: ethereumWalletController,
+			targetWalletController: symbolWalletController,
+			sourceTokenInfo: swapTokenBxym,
+			targetTokenInfo: swapTokenXym
+		};
+		const dualStepBridge = createBridgeMock(BRIDGE_ID_XYM_TO_ETH, [firstStepPair, secondStepPair]);
+		const pairsDualStepRoute = [{ ...swapPairEthToXym, bridge: dualStepBridge }];
+
+		const runRouteStepsTest = (description, config, expected) => {
+			it(description, () => {
+				// Arrange:
+				const params = createHookParams(config);
+
+				// Act:
+				const hookTester = new HookTester(useSwapSelector, [params]);
+
+				// Assert:
+				expect(hookTester.currentResult.steps).toStrictEqual(expected.steps);
+			});
+		};
+
+		const routeStepsTests = [
+			{
+				description: 'returns the route steps in execution order',
+				config: { pairs: pairsDualStepRoute, defaultSourceChainName: CHAIN_NAME_ETHEREUM },
+				expected: { steps: [firstStepPair, secondStepPair] }
+			},
+			{
+				description: 'returns no steps while no route is selected',
+				config: { pairs: pairsEmpty, defaultSourceChainName: CHAIN_NAME_SYMBOL },
+				expected: { steps: [] }
+			}
+		];
+
+		routeStepsTests.forEach(test => {
+			runRouteStepsTest(test.description, test.config, test.expected);
 		});
 	});
 });

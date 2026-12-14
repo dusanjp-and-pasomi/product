@@ -41,7 +41,9 @@ updates:
       - /faucet/frontend
       - /wallet/common/core
       - /wallet/common/ethereum
+      - /wallet/common/nem
       - /wallet/common/symbol
+      - /wallet/common/transport
       - /wallet/symbol/mobile
 
   - package-ecosystem: pip
@@ -63,6 +65,7 @@ updates:
     directories:
       - /bridge
       - /explorer/nodewatch
+      - /explorer/puller
       - /explorer/rest
       - /lightapi/python
       - /tools/shoestring

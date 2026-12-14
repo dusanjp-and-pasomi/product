@@ -1,4 +1,4 @@
-import { MessageType, TransactionBundleType, TransactionType } from '../../src/constants';
+import { MessageKind, MessageType, TransactionBundleType, TransactionType } from '../../src/constants';
 import { TransferModule } from '../../src/modules/TransferModule';
 import {
 	createDeadline,
@@ -16,7 +16,7 @@ const recipientAccount = walletStorageAccounts.testnet[1];
 const otherAccount = walletStorageAccounts.testnet[2];
 const FIXED_NOW_MS = 1_700_000_000_000;
 
-const createMosaics = () => ([
+const createTokens = () => ([
 	{
 		id: '72C0212E67A08BCE',
 		divisibility: 6,
@@ -24,13 +24,7 @@ const createMosaics = () => ([
 	}
 ]);
 
-const createFee = amount => ({
-	token: {
-		id: '72C0212E67A08BCE',
-		amount,
-		divisibility: 6
-	}
-});
+const defaultFee = createTransactionFee(networkProperties, '0');
 
 describe('TransferModule', () => {
 	let transferModule;
@@ -121,13 +115,11 @@ describe('TransferModule', () => {
 		it('creates simple transfer transaction to address with plain message', async () => {
 			// Arrange:
 			const messageText = 'Hello Symbol';
-			const fee = createFee('1');
 			const options = {
 				recipientAddress: recipientAccount.address,
-				mosaics: createMosaics(),
+				tokens: createTokens(),
 				messageText,
-				isMessageEncrypted: false,
-				fee
+				isMessageEncrypted: false
 			};
 			const senderPublicKey = currentAccount.publicKey;
 			const senderAddress = currentAccount.address;
@@ -136,14 +128,15 @@ describe('TransferModule', () => {
 				signerPublicKey: senderPublicKey,
 				signerAddress: senderAddress,
 				recipientAddress: recipientAccount.address,
-				mosaics: createMosaics(),
+				tokens: createTokens(),
 				deadline: createDeadline(2, networkProperties.epochAdjustment),
 				message: {
 					text: messageText,
 					payload: encodePlainMessage(messageText),
-					type: MessageType.PlainText
+					type: MessageType.PlainText,
+					kind: MessageKind.PLAIN
 				},
-				fee
+				fee: defaultFee
 			};
 			const expectedResult = new TransactionBundle([expectedTransfer], { type: TransactionBundleType.DEFAULT });
 
@@ -160,12 +153,10 @@ describe('TransferModule', () => {
 
 		it('creates simple transfer transaction to address without message', async () => {
 			// Arrange:
-			const fee = createFee('0.5');
 			const options = {
 				recipientAddress: recipientAccount.address,
-				mosaics: createMosaics(),
-				isMessageEncrypted: false,
-				fee
+				tokens: createTokens(),
+				isMessageEncrypted: false
 			};
 			const senderPublicKey = currentAccount.publicKey;
 			const senderAddress = currentAccount.address;
@@ -174,9 +165,9 @@ describe('TransferModule', () => {
 				signerPublicKey: senderPublicKey,
 				signerAddress: senderAddress,
 				recipientAddress: recipientAccount.address,
-				mosaics: createMosaics(),
+				tokens: createTokens(),
 				deadline: createDeadline(2, networkProperties.epochAdjustment),
-				fee
+				fee: defaultFee
 			};
 			const expectedResult = new TransactionBundle([expectedTransfer], { type: TransactionBundleType.DEFAULT });
 
@@ -195,13 +186,11 @@ describe('TransferModule', () => {
 			// Arrange:
 			const aliasName = 'pppplllll.subnamespace';
 			const namespaceIdToResolve = namespaceIdFromName(aliasName.toLowerCase());
-			const fee = createFee('1.2');
 			const options = {
 				recipientAddress: aliasName,
-				mosaics: createMosaics(),
+				tokens: createTokens(),
 				messageText: 'Alias transfer',
-				isMessageEncrypted: false,
-				fee
+				isMessageEncrypted: false
 			};
 			const senderPublicKey = currentAccount.publicKey;
 			const senderAddress = currentAccount.address;
@@ -211,14 +200,15 @@ describe('TransferModule', () => {
 				signerPublicKey: senderPublicKey,
 				signerAddress: senderAddress,
 				recipientAddress: resolvedAddress,
-				mosaics: createMosaics(),
+				tokens: createTokens(),
 				deadline: createDeadline(2, networkProperties.epochAdjustment),
 				message: {
 					text: 'Alias transfer',
 					payload: encodePlainMessage('Alias transfer'),
-					type: MessageType.PlainText
+					type: MessageType.PlainText,
+					kind: MessageKind.PLAIN
 				},
-				fee
+				fee: defaultFee
 			};
 			const expectedResult = new TransactionBundle([expectedTransfer], { type: TransactionBundleType.DEFAULT });
 
@@ -242,13 +232,11 @@ describe('TransferModule', () => {
 		it('creates transfer transaction to address with encrypted message', async () => {
 			// Arrange:
 			const messageText = 'Secret';
-			const fee = createFee('3');
 			const options = {
 				recipientAddress: recipientAccount.address,
-				mosaics: createMosaics(),
+				tokens: createTokens(),
 				messageText,
-				isMessageEncrypted: true,
-				fee
+				isMessageEncrypted: true
 			};
 			const senderPublicKey = currentAccount.publicKey;
 			const senderAddress = currentAccount.address;
@@ -257,14 +245,15 @@ describe('TransferModule', () => {
 				signerPublicKey: senderPublicKey,
 				signerAddress: senderAddress,
 				recipientAddress: recipientAccount.address,
-				mosaics: createMosaics(),
+				tokens: createTokens(),
 				deadline: createDeadline(2, networkProperties.epochAdjustment),
 				message: {
 					text: messageText,
 					payload: `ENC(${messageText})-with-${recipientAccount.publicKey}`,
-					type: MessageType.EncryptedText
+					type: MessageType.EncryptedText,
+					kind: MessageKind.ENCRYPTED
 				},
-				fee
+				fee: defaultFee
 			};
 			const expectedResult = new TransactionBundle([expectedTransfer], { type: TransactionBundleType.DEFAULT });
 
@@ -286,13 +275,11 @@ describe('TransferModule', () => {
 
 		it('creates multisig transfer transaction (aggregate bonded + hash lock) when sender differs from current account', async () => {
 			// Arrange:
-			const fee = createFee('2');
 			const options = {
 				senderPublicKey: otherAccount.publicKey,
 				recipientAddress: recipientAccount.address,
-				mosaics: createMosaics(),
-				isMessageEncrypted: false,
-				fee
+				tokens: createTokens(),
+				isMessageEncrypted: false
 			};
 			const senderPublicKey = otherAccount.publicKey;
 			const senderAddress = otherAccount.address;
@@ -301,20 +288,20 @@ describe('TransferModule', () => {
 				signerPublicKey: senderPublicKey,
 				signerAddress: senderAddress,
 				recipientAddress: recipientAccount.address,
-				mosaics: createMosaics(),
+				tokens: createTokens(),
 				deadline: createDeadline(2, networkProperties.epochAdjustment)
 			};
 			const hashLock = {
 				type: TransactionType.HASH_LOCK,
 				signerPublicKey: currentAccount.publicKey,
-				mosaic: {
-					id: networkProperties.networkCurrency.mosaicId,
+				token: {
+					id: networkProperties.networkCurrency.id,
 					amount: '10',
 					divisibility: networkProperties.networkCurrency.divisibility
 				},
 				lockedAmount: '10',
 				duration: 1000,
-				fee,
+				fee: defaultFee,
 				deadline: createDeadline(2, networkProperties.epochAdjustment),
 				aggregateHash: '0000000000000000000000000000000000000000000000000000000000000000'
 			};
@@ -323,7 +310,7 @@ describe('TransferModule', () => {
 				innerTransactions: [innerTransfer],
 				signerPublicKey: currentAccount.publicKey,
 				signerAddress: currentAccount.address,
-				fee,
+				fee: defaultFee,
 				deadline: createDeadline(48, networkProperties.epochAdjustment)
 			};
 			const expectedResult = new TransactionBundle(
@@ -348,13 +335,12 @@ describe('TransferModule', () => {
 			const namespaceIdToResolve = namespaceIdFromName(aliasName.toLowerCase());
 			const options = {
 				recipientAddress: aliasName,
-				mosaics: createMosaics(),
-				isMessageEncrypted: false,
-				fee: createFee('0.1')
+				tokens: createTokens(),
+				isMessageEncrypted: false
 			};
 			const expectedError = new ControllerError(
-				'error_transfer_unknown_recipient',
-				`Failed to create transfer transaction. Recipient address not found for provided alias "${aliasName}"`
+				`Failed to create transfer transaction. Recipient address not found for provided alias "${aliasName}"`,
+				'error_transfer_unknown_recipient'
 			);
 
 			// Act & Assert:
@@ -370,44 +356,6 @@ describe('TransferModule', () => {
 					shouldFetchRecipientInfo: false,
 					shouldResolveAddress: true,
 					namespaceIdToResolve
-				}
-			);
-		});
-
-		it('creates transfer with default fee when fee not provided', async () => {
-			// Arrange:
-			const options = {
-				recipientAddress: recipientAccount.address,
-				mosaics: createMosaics(),
-				messageText: 'No fee provided',
-				isMessageEncrypted: false
-			};
-			const senderPublicKey = currentAccount.publicKey;
-			const senderAddress = currentAccount.address;
-			const defaultFee = createTransactionFee(networkProperties, '0');
-			const expectedTransfer = {
-				type: TransactionType.TRANSFER,
-				signerPublicKey: senderPublicKey,
-				signerAddress: senderAddress,
-				recipientAddress: recipientAccount.address,
-				mosaics: createMosaics(),
-				deadline: createDeadline(2, networkProperties.epochAdjustment),
-				message: {
-					text: 'No fee provided',
-					payload: encodePlainMessage('No fee provided'),
-					type: MessageType.PlainText
-				},
-				fee: defaultFee
-			};
-			const expectedResult = new TransactionBundle([expectedTransfer], { type: TransactionBundleType.DEFAULT });
-
-			// Act & Assert:
-			await runCreateTransactionTest(
-				{ options },
-				{
-					result: expectedResult,
-					shouldFetchRecipientInfo: false,
-					shouldResolveAddress: false
 				}
 			);
 		});
@@ -494,7 +442,7 @@ describe('TransferModule', () => {
 				text: undefined,
 				payload: 'ENCRYPTED_PAYLOAD_INCOMING'
 			},
-			mosaics: [],
+			tokens: [],
 			deadline: createDeadline(2, networkProperties.epochAdjustment),
 			...overrides
 		});
@@ -509,7 +457,7 @@ describe('TransferModule', () => {
 				text: undefined,
 				payload: 'ENCRYPTED_PAYLOAD_OUTGOING'
 			},
-			mosaics: [],
+			tokens: [],
 			deadline: createDeadline(2, networkProperties.epochAdjustment),
 			...overrides
 		});
@@ -524,7 +472,7 @@ describe('TransferModule', () => {
 				text: 'Hello Plain',
 				payload: encodePlainMessage('Hello Plain')
 			},
-			mosaics: [],
+			tokens: [],
 			deadline: createDeadline(2, networkProperties.epochAdjustment),
 			...overrides
 		});
@@ -629,11 +577,10 @@ describe('TransferModule', () => {
 			);
 		});
 
-		it('attempts to decrypt plain incoming message (current behavior)', async () => {
+		it('returns the raw payload for a plain message without decrypting', async () => {
 			// Arrange:
 			const password = 'ignored';
 			const transaction = createIncomingPlainTransfer();
-			const expectedResult = `DEC(${transaction.message.payload})-with-${transaction.signerPublicKey}`;
 
 			// Act & Assert:
 			await runGetDecryptedMessageTextTest(
@@ -642,13 +589,8 @@ describe('TransferModule', () => {
 					password
 				},
 				{
-					result: expectedResult,
-					shouldFetchRecipientInfo: false,
-					decryptCalledWith: {
-						payload: transaction.message.payload,
-						publicKey: transaction.signerPublicKey,
-						password
-					}
+					result: transaction.message.payload,
+					shouldFetchRecipientInfo: false
 				}
 			);
 		});
@@ -662,9 +604,9 @@ describe('TransferModule', () => {
 				signerPublicKey: currentAccount.publicKey
 			};
 			const expectedError = new ControllerError(
-				'error_failed_decrypt_message_invalid_transaction_type',
 				// eslint-disable-next-line max-len
-				`Failed to decrypt message. Transaction type "${transaction.type}" is not supported. Expected type "${TransactionType.TRANSFER}"`
+				`Failed to decrypt message. Transaction type "${transaction.type}" is not supported. Expected type "${TransactionType.TRANSFER}"`,
+				'error_failed_decrypt_message_invalid_transaction_type'
 			);
 
 			// Act & Assert:
@@ -685,12 +627,12 @@ describe('TransferModule', () => {
 				signerAddress: otherAccount.address,
 				recipientAddress: walletStorageAccounts.testnet[3].address,
 				message: { type: MessageType.EncryptedText, payload: 'ENCRYPTED' },
-				mosaics: [],
+				tokens: [],
 				deadline: createDeadline(2, networkProperties.epochAdjustment)
 			};
 			const expectedError = new ControllerError(
-				'error_failed_decrypt_message_not_related',
-				'Failed to decrypt message. Transaction is not related to current account'
+				'Failed to decrypt message. Transaction is not related to current account',
+				'error_failed_decrypt_message_not_related'
 			);
 
 			// Act & Assert:

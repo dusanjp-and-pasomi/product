@@ -2,10 +2,8 @@ import { Router } from '@/app/router/Router';
 import { RouterView } from '@/app/router/RouterView';
 import { navigationRef } from '@/app/router/navigationRef';
 import { render, waitFor } from '@testing-library/react-native';
-import React from 'react';
 
 jest.mock('@react-navigation/native', () => {
-	const React = require('react');
 	const { View } = require('react-native');
 
 	return {
@@ -45,7 +43,6 @@ jest.mock('react-native-screens', () => ({
 }));
 
 jest.mock('@react-navigation/native-stack', () => {
-	const React = require('react');
 	const { View } = require('react-native');
 
 	return {
@@ -59,7 +56,6 @@ jest.mock('@react-navigation/native-stack', () => {
 
 jest.mock('@/app/screens', () => {
 	const { Text } = require('react-native');
-	// eslint-disable-next-line react/display-name
 	const createMockScreen = screenName => () => <Text>{`Screen:${screenName}`}</Text>;
 
 	return {
@@ -67,16 +63,24 @@ jest.mock('@/app/screens', () => {
 		CreateWallet: createMockScreen('CreateWallet'),
 		ImportWallet: createMockScreen('ImportWallet'),
 		Home: createMockScreen('Home'),
+		Actions: createMockScreen('Actions'),
 		History: createMockScreen('History'),
+		TransactionDetails: createMockScreen('TransactionDetails'),
 		Assets: createMockScreen('Assets'),
 		TokenDetails: createMockScreen('TokenDetails'),
 		AccountDetails: createMockScreen('AccountDetails'),
 		AccountList: createMockScreen('AccountList'),
 		AddSeedAccount: createMockScreen('AddSeedAccount'),
+		ContactList: createMockScreen('ContactList'),
+		ContactDetails: createMockScreen('ContactDetails'),
+		CreateContact: createMockScreen('CreateContact'),
+		EditContact: createMockScreen('EditContact'),
 		BridgeAccountList: createMockScreen('BridgeAccountList'),
 		BridgeAccountDetails: createMockScreen('BridgeAccountDetails'),
 		BridgeSwap: createMockScreen('BridgeSwap'),
 		BridgeSwapDetails: createMockScreen('BridgeSwapDetails'),
+		Scan: createMockScreen('Scan'),
+		TransportRequest: createMockScreen('TransportRequest'),
 		Send: createMockScreen('Send'),
 		Settings: createMockScreen('Settings'),
 		SettingsAbout: createMockScreen('SettingsAbout'),
@@ -84,6 +88,8 @@ jest.mock('@/app/screens', () => {
 		SettingsSecurity: createMockScreen('SettingsSecurity')
 	};
 });
+
+jest.mock('@/brand/router/routes', () => ({ routes: [] }));
 
 const renderRouterView = props => render(<RouterView {...props} />);
 
@@ -109,9 +115,19 @@ const NAVIGATION_SCREENS_CONFIG = [
 		hasParams: false
 	},
 	{
+		screenName: 'Actions',
+		shouldReset: true,
+		hasParams: false
+	},
+	{
 		screenName: 'History',
 		shouldReset: true,
 		hasParams: false
+	},
+	{
+		screenName: 'TransactionDetails',
+		shouldReset: false,
+		hasParams: true
 	},
 	{
 		screenName: 'Assets',
@@ -128,7 +144,7 @@ const NAVIGATION_SCREENS_CONFIG = [
 		shouldReset: false,
 		hasParams: true
 	},
-	{		screenName: 'AccountList',
+	{	screenName: 'AccountList',
 		shouldReset: false,
 		hasParams: true
 	},
@@ -137,7 +153,26 @@ const NAVIGATION_SCREENS_CONFIG = [
 		shouldReset: false,
 		hasParams: true
 	},
-	{		screenName: 'Settings',
+	{
+		screenName: 'ContactList',
+		shouldReset: false,
+		hasParams: true
+	},
+	{
+		screenName: 'ContactDetails',
+		shouldReset: false,
+		hasParams: true
+	},
+	{	screenName: 'CreateContact',
+		shouldReset: false,
+		hasParams: true
+	},
+	{
+		screenName: 'EditContact',
+		shouldReset: false,
+		hasParams: true
+	},
+	{	screenName: 'Settings',
 		shouldReset: false,
 		hasParams: true
 	},

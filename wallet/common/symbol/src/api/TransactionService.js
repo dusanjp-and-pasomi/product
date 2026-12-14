@@ -1,9 +1,11 @@
-import { TransactionAnnounceGroup, TransactionBundleType, TransactionGroup } from '../constants';
+import { MULTISIG_BUNDLE_TYPES, TransactionAnnounceGroup, TransactionGroup } from '../constants';
 import {
 	createSearchUrl,
 	getUnresolvedIdsFromSymbolTransactions,
 	getUnresolvedIdsFromTransactionDTOs,
 	isAggregateTransactionDTO,
+	nextCursorFromPageNumber,
+	pageNumberFromCursor,
 	promiseAllSettled,
 	symbolTransactionFromPayload,
 	transactionFromDTO,
@@ -12,9 +14,13 @@ import {
 import { ApiError, NotFoundError } from 'wallet-common-core';
 
 /** @typedef {import('../types/Account').PublicAccount} PublicAccount */
-/** @typedef {import('../types/Mosaic').MosaicInfo} MosaicInfo */
+/** @typedef {import('../types/Token').TokenInfo} TokenInfo */
 /** @typedef {import('../types/Network').NetworkProperties} NetworkProperties */
 /** @typedef {import('../types/SearchCriteria').TransactionSearchCriteria} TransactionSearchCriteria */
+/**
+ * @template T
+ * @typedef {import('../types/SearchCriteria').Page<T>} Page
+ */
 /** @typedef {import('../types/Transaction').Transaction} Transaction */
 /** @typedef {import('../types/Transaction').SignedTransaction} SignedTransaction */
 /** @typedef {import('wallet-common-core').TransactionBundle} TransactionBundle */
@@ -33,10 +39,11 @@ export class TransactionService {
 	 * @param {NetworkProperties} networkProperties - Network properties.
 	 * @param {PublicAccount} account - Requested account.
 	 * @param {TransactionSearchCriteria} [searchCriteria] - Search criteria.
-	 * @returns {Promise<Transaction[]>} - The account transactions.
+	 * @returns {Promise<Page<Transaction>>} - The page of account transactions.
 	 */
 	fetchAccountTransactions = async (networkProperties, account, searchCriteria = {}) => {
-		const { pageNumber = 1, pageSize = 15, group = TransactionGroup.CONFIRMED, order = 'desc', filter = {} } = searchCriteria;
+		const { cursor = null, pageSize = 15, group = TransactionGroup.CONFIRMED, order = 'desc', filter = {} } = searchCriteria;
+		const pageNumber = pageNumberFromCursor(cursor);
 		const baseSearchCriteria = {
 			pageNumber,
 			pageSize,
@@ -88,20 +95,21 @@ export class TransactionService {
 				? aggregateDetailedDTOs.find(detailedDTO => detailedDTO.meta.hash === transactionDTO.meta.hash)
 				: transactionDTO);
 
-		return this.resolveTransactionDTOs(networkProperties, transactionsWithAggregate, account);
+		const data = await this.resolveTransactionDTOs(networkProperties, transactionsWithAggregate, account);
+
+		return { data, nextCursor: nextCursorFromPageNumber(pageNumber, transactions.length, pageSize) };
 	};
 
 	/**
 	 * Fetches transaction info by hash.
+	 * @param {NetworkProperties} networkProperties - Network properties.
+	 * @param {PublicAccount} currentAccount - Current account.
 	 * @param {string} hash - Requested transaction hash.
-	 * @param {object} config - Config.
-	 * @param {NetworkProperties} config.networkProperties - Network properties.
-	 * @param {PublicAccount} config.currentAccount - Current account.
-	 * @param {string} config.group - Transaction group.
 	 * @returns {Promise<Transaction>} - The transaction info.
 	 */
-	fetchTransactionInfo = async (hash, config) => {
-		const { group = TransactionGroup.CONFIRMED, currentAccount, networkProperties } = config;
+	fetchAccountTransaction = async (networkProperties, currentAccount, hash) => {
+		const { group } = await this.fetchTransactionStatus(networkProperties, hash);
+
 		const transactionUrl = `${networkProperties.nodeUrl}/transactions/${group}/${hash}`;
 		const transactionDTO = await this.#makeRequest(transactionUrl);
 		const transactions = await this.resolveTransactionDTOs(networkProperties, [transactionDTO], currentAccount);
@@ -116,12 +124,14 @@ export class TransactionService {
 	 * @returns {Promise<void>} - A promise that resolves when the transaction bundle is announced.
 	 */
 	announceTransactionBundle = async (networkProperties, signedTransactionBundle) => {
-		if (signedTransactionBundle.metadata.type === TransactionBundleType.MULTISIG_TRANSFER) {
+		if (MULTISIG_BUNDLE_TYPES.includes(signedTransactionBundle.metadata.type)) {
 			await this.announceTransactionsSequentially(
 				networkProperties,
 				signedTransactionBundle.transactions,
 				TransactionAnnounceGroup.PARTIAL
 			);
+
+			return;
 		}
 
 		await Promise.all(signedTransactionBundle.transactions.map(signedTransaction =>
@@ -170,6 +180,7 @@ export class TransactionService {
 		const confirmationCheckInterval = 2000;
 
 		const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+		/* eslint-disable no-await-in-loop -- transactions are announced one at a time and polled until confirmed */
 		const waitForConfirmation = async hash => {
 			const start = Date.now();
 
@@ -209,6 +220,7 @@ export class TransactionService {
 				await waitForConfirmation(signedTransaction.hash);
 			}
 		}
+		/* eslint-enable no-await-in-loop */
 	};
 
 	/**
@@ -253,33 +265,33 @@ export class TransactionService {
 	};
 
 	/**
-	 * Resolves addresses, mosaics and namespaces for transaction DTOs.
+	 * Resolves addresses, tokens and namespaces for transaction DTOs.
 	 * @typedef {object} ResolvedTransactionData
-	 * @property {object.<string, MosaicInfo>} mosaicInfos - Resolved mosaic information.
+	 * @property {object.<string, TokenInfo>} tokenInfos - Resolved token information.
 	 * @property {object.<string, string>} namespaceNames - Resolved namespace names.
 	 * @property {object.<string, string>} resolvedAddresses - Resolved addresses.
 	 * 
 	 * @param {NetworkProperties} networkProperties - Network properties.
 	 * @param {object} data - The transaction data, containing unresolved ids.
 	 * @param {string[]} data.addresses - The namespace ids of the unresolved addresses aliases.
-	 * @param {string[]} data.mosaicIds - The ids of the unresolved mosaics.
+	 * @param {string[]} data.tokenIds - The ids of the unresolved tokens.
 	 * @param {string[]} data.namespaceIds - The ids of the unresolved namespaces.
 	 * @returns {Promise<ResolvedTransactionData>} - The resolved data.
 	 */
 	resolveTransactionData = async (networkProperties, data) => {
-		// Resolve addresses, mosaics and namespaces
-		const { addresses, mosaicIds, namespaceIds } = data;
-		const mosaicInfosPromise = this.#api.mosaic.fetchMosaicInfos(networkProperties, mosaicIds);
+		// Resolve addresses, tokens and namespaces
+		const { addresses, tokenIds, namespaceIds } = data;
+		const tokenInfosPromise = this.#api.token.fetchTokenInfos(networkProperties, tokenIds);
 		const namespaceNamesPromise = this.#api.namespace.fetchNamespaceNames(networkProperties, namespaceIds);
 		const resolvedAddressesPromise = this.#api.namespace.resolveAddresses(networkProperties, addresses);
-		const [mosaicInfos, namespaceNames, resolvedAddresses] = await Promise.all([
-			mosaicInfosPromise,
+		const [tokenInfos, namespaceNames, resolvedAddresses] = await Promise.all([
+			tokenInfosPromise,
 			namespaceNamesPromise,
 			resolvedAddressesPromise
 		]);
 
 		return {
-			mosaicInfos,
+			tokenInfos,
 			namespaceNames,
 			resolvedAddresses
 		};

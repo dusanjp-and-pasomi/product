@@ -3,10 +3,8 @@
 
 /** 
  * @typedef {object} BridgeHelper
- * @property {function} createTransaction - Function to create bridge transaction
- * signature (options) => Promise<object>
- * @property {function} fetchTokenInfo - Function to fetch token by id
- * signature (networkProperties, tokenId) => Promise<TokenInfo>
+ * @property {function(object): Promise<object>} createTransaction - Creates a bridge transaction.
+ * @property {function(object, string): Promise<TokenInfo>} fetchTokenInfo - Fetches token info by id.
  */
 
 /**
@@ -48,11 +46,13 @@
 /**
  * @typedef {object} BridgeRequest
  * @property {string} type - Request type, either 'wrap' or 'unwrap'
+ * @property {string} [requestStatus] - Request confirmation status: 'confirmed' for locally-detected
+ * pending requests. Not present on API-fetched requests.
  * @property {string} sourceChainName - Source chain name the request was made on
  * @property {string} targetChainName - Target chain name the payout will be made on
  * @property {TokenInfo} sourceTokenInfo - Source token information
  * @property {TokenInfo} targetTokenInfo - Payout token information
- * @property {number} payoutStatus - Payout status
+ * @property {number} [payoutStatus] - Payout processing status. Not present on locally-detected pending requests.
  * @property {string} [payoutConversionRate] - Conversion rate applied to the payout amount
  * in relative units
  * @property {string} [payoutTotalFee] - Total fee deducted from the payout amount in relative units
@@ -63,22 +63,31 @@
 /**
  * @typedef {object} BridgeError
  * @property {string} type - Request type, either 'wrap' or 'unwrap'
+ * @property {'error'} requestStatus - Always 'error' for bridge error items.
+ * @property {string} sourceChainName - Source chain name the request was made on.
+ * @property {string} targetChainName - Target chain name the payout was intended for.
+ * @property {TokenInfo} sourceTokenInfo - Source token information.
+ * @property {TokenInfo} targetTokenInfo - Target token information.
  * @property {string} errorMessage - Error message.
  * @property {RequestTransaction} requestTransaction - Transaction that caused the error.
  */
 
 /**
+ * @typedef {object} BridgeEstimationError
+ * @property {string} code - Reason the estimation failed. One of BridgeEstimationErrorCode.
+ * @property {Object.<string, string>} [params] - Optional parameters for the user-facing error message
+ */
+
+/**
  * @typedef {object} BridgeEstimation
- * @property {string} bridgeFee - Estimated total bridge fee paid for the bridge operation.
- * Amount is in target receiving currency in relative units.
- * @property {string} receiveAmount - Estimated amount to be received after conversion and fees deducted.
- * Amount is in target receiving currency in relative units.
- * @property {object|null} error - Error object if estimation failed, null otherwise.
+ * @property {string|null} bridgeFee - Estimated total bridge fee paid for the bridge operation.
+ * Amount is in target receiving currency in relative units. Null when the estimation failed.
+ * @property {string|null} receiveAmount - Estimated amount to be received after conversion and fees deducted.
+ * Amount is in target receiving currency in relative units. Null when the estimation failed.
+ * @property {number|null} [priceImpact] - Price impact of a DEX swap step as a fraction in the [0, 1] range.
+ * Null when unknown; absent for steps without a price-dependent swap.
+ * @property {BridgeEstimationError|null} error - Error details if estimation failed, null otherwise.
  * If present, the estimation values should be ignored.
- * @property {boolean} [error.isAmountLow] - True if the provided amount is too low to perform
- * the bridge operation. Most likely the amount is lower than the fee.
- * @property {boolean} [error.isAmountHigh] - True if the provided amount is too high to perform
- * the bridge operation.
  */
 
 export default {};

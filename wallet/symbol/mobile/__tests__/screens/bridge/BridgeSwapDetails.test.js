@@ -7,15 +7,37 @@ import { TokenFixtureBuilder } from '__fixtures__/local/TokenFixtureBuilder';
 import { ScreenTester } from '__tests__/ScreenTester';
 import { createWalletControllerMock, mockLink, mockLocalization, mockWalletController } from '__tests__/mock-helpers';
 
+// Mocks
+
+const mockBridges = [];
+const mockMainWalletController = { networkIdentifier: 'testnet' };
+const mockEthereumWalletController = { networkIdentifier: 'testnet' };
+
+jest.mock('@/app/lib/controller', () => ({
+	default: mockMainWalletController,
+	symbolWalletController: mockMainWalletController,
+	ethereumWalletController: mockEthereumWalletController,
+	walletControllers: {
+		main: mockMainWalletController,
+		additional: [mockEthereumWalletController]
+	},
+	get bridges() {
+		return mockBridges;
+	}
+}));
+
 // Constants
 
 const CHAIN_NAME_SYMBOL = 'symbol';
 const CHAIN_NAME_ETHEREUM = 'ethereum';
 const NETWORK_IDENTIFIER = 'testnet';
-const BRIDGE_ID = 'symbol-xym-ethereum-wxym';
+const BRIDGE_ID = 'symbol-xym-ethereum-bxym';
 
 const REQUEST_TRANSACTION_HASH = 'ABC123DEF456789REQUEST';
 const PAYOUT_TRANSACTION_HASH = '0xPAYOUT789ABC123DEF';
+const REQUEST_AMOUNT = '100';
+const PAYOUT_AMOUNT = '99';
+const AMOUNT_PLACEHOLDER = '..';
 const REQUEST_TIMESTAMP = 1684265310994;
 const PAYOUT_TIMESTAMP = 1684351710994;
 const ERROR_MESSAGE = 'Bridge processing error';
@@ -26,14 +48,14 @@ const PAYOUT_TIMESTAMP_TEXT = formatDate(PAYOUT_TIMESTAMP, key => key, true);
 
 const SCREEN_TEXT = {
 	// Status
-	textStatusCompleted: 's_bridge_history_status_completed',
-	textStatusProcessing: 's_bridge_history_status_processing',
-	textStatusFailed: 's_bridge_history_status_failed',
+	textStatusCompleted: 'screen_bridge_history_status_completed',
+	textStatusProcessing: 'screen_bridge_history_status_processing',
+	textStatusFailed: 'screen_bridge_history_status_failed',
 
 	// Titles
-	textTokenSendTitle: 's_bridge_swapDetails_tokenSend_title',
-	textTokenReceiveTitle: 's_bridge_swapDetails_tokenReceive_title',
-	textStatusTrackingTitle: 's_bridge_swapDetails_statusTracking_title',
+	textTokenSendTitle: 'screen_bridge_swapDetails_title_tokenSend',
+	textTokenReceiveTitle: 'screen_bridge_swapDetails_title_tokenReceive',
+	textStatusTrackingTitle: 'screen_bridge_swapDetails_title_statusTracking',
 
 	// Field titles
 	textFieldChainName: 'fieldTitle_chainName',
@@ -41,14 +63,11 @@ const SCREEN_TEXT = {
 	textFieldRecipientAddress: 'fieldTitle_recipientAddress',
 	textFieldTransactionHash: 'fieldTitle_transactionHash',
 
-	// N/A placeholder
-	textNotAvailable: 'data_v_na',
-
 	// Activity log steps
-	textStepRequestSend: 's_bridge_swapStatus_step_requestSend',
-	textStepAwaitingBridge: 's_bridge_swapStatus_step_awaitingBridge',
-	textStepPayoutSend: 's_bridge_swapStatus_step_payoutSend',
-	textStepPayoutConfirmation: 's_bridge_swapStatus_step_payoutConfirmation',
+	textStepRequestSend: 'screen_bridge_swapStatus_step_requestSend',
+	textStepAwaitingBridge: 'screen_bridge_swapStatus_step_awaitingBridge',
+	textStepPayoutSend: 'screen_bridge_swapStatus_step_payoutSend',
+	textStepPayoutConfirmation: 'screen_bridge_swapStatus_step_payoutConfirmation',
 
 	// Buttons
 	buttonOpenExplorer: 'button_openTransactionInExplorer'
@@ -81,7 +100,7 @@ const tokenXym = TokenFixtureBuilder
 	.setAmount('100')
 	.build();
 
-const tokenWxym = TokenFixtureBuilder
+const tokenBxym = TokenFixtureBuilder
 	.createWithToken(CHAIN_NAME_ETHEREUM, NETWORK_IDENTIFIER, 1)
 	.setAmount('99')
 	.build();
@@ -108,20 +127,20 @@ const createBridgeRequestData = (overrides = {}) => ({
 	sourceChainName: CHAIN_NAME_SYMBOL,
 	targetChainName: CHAIN_NAME_ETHEREUM,
 	sourceTokenInfo: tokenXym,
-	targetTokenInfo: tokenWxym,
+	targetTokenInfo: tokenBxym,
 	requestStatus: BridgeRequestStatus.CONFIRMED,
 	payoutStatus: BridgePayoutStatus.COMPLETED,
 	requestTransaction: {
 		hash: REQUEST_TRANSACTION_HASH,
 		timestamp: REQUEST_TIMESTAMP,
 		signerAddress: symbolAccount.address,
-		token: { amount: '100' }
+		token: { amount: REQUEST_AMOUNT }
 	},
 	payoutTransaction: {
 		hash: PAYOUT_TRANSACTION_HASH,
 		timestamp: PAYOUT_TIMESTAMP,
 		recipientAddress: ethereumAccount.address,
-		token: { amount: '99' }
+		token: { amount: PAYOUT_AMOUNT }
 	},
 	errorMessage: null,
 	...overrides
@@ -146,7 +165,9 @@ const bridgeRequestWithError = createBridgeRequestData({
 const bridgeMock = {
 	id: BRIDGE_ID,
 	nativeWalletController: symbolWalletController,
-	wrappedWalletController: ethereumWalletController
+	wrappedWalletController: ethereumWalletController,
+	sourceWalletController: symbolWalletController,
+	targetWalletController: ethereumWalletController
 };
 
 // Route Props Factory
@@ -163,8 +184,8 @@ const createRouteProps = preloadedData => ({
 // Setup
 
 const setupBridgeMock = () => {
-	const controllers = require('@/app/lib/controller');
-	controllers.bridges = [bridgeMock];
+	mockBridges.length = 0;
+	mockBridges.push(bridgeMock);
 };
 
 describe('screens/bridge/BridgeSwapDetails', () => {
@@ -223,12 +244,16 @@ describe('screens/bridge/BridgeSwapDetails', () => {
 						CHAIN_NAME_SYMBOL,
 						symbolAccount.address,
 						REQUEST_TRANSACTION_HASH,
+						REQUEST_AMOUNT,
 						// Target side
 						CHAIN_NAME_ETHEREUM,
 						ethereumAccount.address,
-						PAYOUT_TRANSACTION_HASH
+						PAYOUT_TRANSACTION_HASH,
+						PAYOUT_AMOUNT
 					],
-					notVisibleTexts: []
+					notVisibleTexts: [
+						AMOUNT_PLACEHOLDER
+					]
 				}
 			},
 			{
@@ -242,11 +267,14 @@ describe('screens/bridge/BridgeSwapDetails', () => {
 						CHAIN_NAME_SYMBOL,
 						symbolAccount.address,
 						REQUEST_TRANSACTION_HASH,
-						// Target side chain name visible
-						CHAIN_NAME_ETHEREUM
+						REQUEST_AMOUNT,
+						// Target side chain name and amount placeholder visible
+						CHAIN_NAME_ETHEREUM,
+						AMOUNT_PLACEHOLDER
 					],
 					notVisibleTexts: [
 						PAYOUT_TRANSACTION_HASH,
+						PAYOUT_AMOUNT,
 						ethereumAccount.address
 					]
 				}
@@ -283,7 +311,7 @@ describe('screens/bridge/BridgeSwapDetails', () => {
 			{
 				description: 'opens payout transaction explorer when press second link',
 				config: { linkIndex: 1 },
-				expected: { url: `http://otterscan.symboltest.net/tx/${PAYOUT_TRANSACTION_HASH}` }
+				expected: { url: `https://sepolia.etherscan.io/tx/${PAYOUT_TRANSACTION_HASH}` }
 			}
 		];
 

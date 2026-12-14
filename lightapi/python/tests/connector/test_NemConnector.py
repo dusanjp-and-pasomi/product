@@ -6,7 +6,7 @@ import pytest
 from aiohttp import web
 from symbolchain.CryptoTypes import Hash256, PublicKey
 from symbolchain.facade.NemFacade import NemFacade
-from symbolchain.nc import Signature
+from symbolchain.nc import MessageType, Signature
 from symbolchain.nem.Network import Address, Network
 
 from symbollightapi.connector.NemConnector import NemConnector
@@ -18,6 +18,7 @@ from symbollightapi.model.NodeInfo import NodeInfo
 from symbollightapi.model.Transaction import (
 	AccountKeyLinkTransaction,
 	CosignSignatureTransaction,
+	Message,
 	MosaicDefinitionTransaction,
 	MosaicSupplyChangeTransaction,
 	MultisigAccountModificationTransaction,
@@ -522,6 +523,11 @@ async def server(aiohttp_client):  # pylint: disable=too-many-statements
 
 			return await self._process(request, account_info)
 
+		async def account_info_batch(self, request):
+			request_json = await request.json()
+			self.request_json_payloads.append(request_json)
+			return await self._process(request, {'data': [ACCOUNT_INFO_1, ACCOUNT_INFO_5]})
+
 		async def account_mosaic_owned(self, request):
 			return await self._process(request, {
 				'data': [
@@ -638,7 +644,20 @@ async def server(aiohttp_client):  # pylint: disable=too-many-statements
 							'message': {},
 							'version': 1744830465,
 							'signer': '8d07f90fb4bbe7715fa327c926770166a11be2e494a970605f2e12557f66c9b9'
-						},]
+						},
+						{
+							'timeStamp': 73398,
+							'otherHash': {
+								'data': '3245a17360c60c0c4b84e81d9401dd97cb86e84c7e72f29ae20ebfa117801117'
+							},
+							'otherAccount': 'TDJ3OZUV3VCGUUFGQLAIZRT4ISDZC4X2MZAZP534',
+							'signature': '1' * 128,
+							'fee': 150000,
+							'type': 4098,
+							'deadline': 83398,
+							'version': 1744830465,
+							'signer': '210e8bf27aef3f4890f8442c1ca5cab740aa2eebff7faae74a128d16a29deb42'
+						}]
 				}
 			})
 
@@ -659,6 +678,7 @@ async def server(aiohttp_client):  # pylint: disable=too-many-statements
 	app.router.add_get('/transaction/get', mock_server.transaction_confirmed)
 	app.router.add_get('/account/transfers/incoming', mock_server.transfers)
 	app.router.add_post('/block/at/public', mock_server.block_at)
+	app.router.add_post('/account/get/batch', mock_server.account_info_batch)
 	app.router.add_post('/transaction/announce', mock_server.announce_transaction)
 	app.router.add_post('/local/chain/blocks-after', mock_server.local_chain_blocks_after)
 	app.router.add_post('/local/block/at', mock_server.local_block_at)
@@ -893,6 +913,24 @@ def _assert_account_info_1(account_info):
 	assert [] == account_info.cosignatory_of
 
 
+def _assert_account_info_5(account_info):
+	assert Address('NBLGATVTVML66WWPSUN5RWKWEBKCPNYLQVWLTLFS') == account_info.address
+	assert 10125.555105 == account_info.vested_balance
+	assert 10125.555105 == account_info.balance
+	assert PublicKey('0F83292A6F9B7882915DF4F64F11BD20161EAB4A56FB051678884E2400005DF8') == account_info.public_key
+	assert 0.003805264452742391 == account_info.importance
+	assert 0 == account_info.harvested_blocks
+	assert 'INACTIVE' == account_info.remote_status
+	assert 1 == account_info.min_cosignatories
+	assert [
+		Address('NADP63FUUAOS2LDXY75SJ4TOLW4S7YXEAGT25IXG'),
+		Address('NA7HZVREMOJWCYQOHQYTMVVXOYFOFF4WX46FP65U')
+	] == account_info.cosignatories
+	assert [
+		Address('NALICE3JX3N72HZ3IODXCO2HWQIWSTCPC5FVGW7I')
+	] == account_info.cosignatory_of
+
+
 async def test_can_query_account_info(server):  # pylint: disable=redefined-outer-name
 	# Arrange:
 	connector = NemConnector(server.make_url(''))
@@ -914,21 +952,30 @@ async def test_can_query_account_info_with_multisig(server):  # pylint: disable=
 
 	# Assert:
 	assert [f'{server.make_url("")}/account/get?address=NBLGATVTVML66WWPSUN5RWKWEBKCPNYLQVWLTLFS'] == server.mock.urls
-	assert Address('NBLGATVTVML66WWPSUN5RWKWEBKCPNYLQVWLTLFS') == account_info.address
-	assert 10125.555105 == account_info.vested_balance
-	assert 10125.555105 == account_info.balance
-	assert PublicKey('0F83292A6F9B7882915DF4F64F11BD20161EAB4A56FB051678884E2400005DF8') == account_info.public_key
-	assert 0.003805264452742391 == account_info.importance
-	assert 0 == account_info.harvested_blocks
-	assert 'INACTIVE' == account_info.remote_status
-	assert 1 == account_info.min_cosignatories
-	assert [
-		Address('NADP63FUUAOS2LDXY75SJ4TOLW4S7YXEAGT25IXG'),
-		Address('NA7HZVREMOJWCYQOHQYTMVVXOYFOFF4WX46FP65U')
-	] == account_info.cosignatories
-	assert [
-		Address('NALICE3JX3N72HZ3IODXCO2HWQIWSTCPC5FVGW7I')
-	] == account_info.cosignatory_of
+	_assert_account_info_5(account_info)
+
+
+async def test_can_query_account_infos(server):  # pylint: disable=redefined-outer-name
+	# Arrange:
+	connector = NemConnector(server.make_url(''))
+
+	# Act:
+	account_infos = await connector.account_infos([
+		Address('NCXIQA4FF5JB6AMQ53NQ3ZMRD3X3PJEWDJJJIGHT'),
+		Address('NBLGATVTVML66WWPSUN5RWKWEBKCPNYLQVWLTLFS')
+	])
+
+	# Assert:
+	assert [f'{server.make_url("")}/account/get/batch'] == server.mock.urls
+	assert [{
+		'data': [
+			{'account': 'NCXIQA4FF5JB6AMQ53NQ3ZMRD3X3PJEWDJJJIGHT'},
+			{'account': 'NBLGATVTVML66WWPSUN5RWKWEBKCPNYLQVWLTLFS'}
+		]
+	}] == server.mock.request_json_payloads
+	assert 2 == len(account_infos)
+	_assert_account_info_1(account_infos[0])
+	_assert_account_info_5(account_infos[1])
 
 
 async def test_can_query_account_moasics(server):  # pylint: disable=redefined-outer-name
@@ -1241,6 +1288,8 @@ EXPECTED_BLOCK_2 = Block(
 			83397,
 			'1b81379847241e45da86b27911e5c9a9192ec04f644d98019657d32838b49c14'
 			'3eaa4815a3028b80f9affdbf0b94cd620f7a925e02783dda67b8627b69ddf70e',
+			168,
+			1,
 			1,
 			PublicKey('7195f4d7a40ad7e31958ae96c4afed002962229675a4cae8dc8a18e290618981')
 		),
@@ -1253,9 +1302,11 @@ EXPECTED_BLOCK_2 = Block(
 			83397,
 			'e0cc7f71e353ca0aaf2f009d74aeac5f97d4796b0f08c009058fb33d93c2e8ca'
 			'68c0b63e46ff125f43314014d324ac032d2c82996a6e47068b251f1d71fdd001',
+			202,
+			1,
 			180000040000000,
 			Address('NCOPERAWEWCD4A34NP5UQCCKEX44MW4SL3QYJYS5'),
-			('476f6f64206c75636b21', 1),
+			Message('476f6f64206c75636b21', MessageType.PLAIN.value),
 			None
 		),
 		MultisigAccountModificationTransaction(
@@ -1267,6 +1318,8 @@ EXPECTED_BLOCK_2 = Block(
 			83397,
 			'81ff2235f9ad6f3f8adbc16051bf8691a45ee5ddcace4d6260ce9a2ae63dba59'
 			'4f2b486f25451a1f90da7f0e312d9e8570e4bc03798e58d19dec86feb4152307',
+			220,
+			1,
 			2,
 			[
 				(1, PublicKey('1fbdbdde28daf828245e4533765726f0b7790e0b7146e2ce205df3e86366980b')),
@@ -1282,6 +1335,8 @@ EXPECTED_BLOCK_2 = Block(
 			83397,
 			'9fc70720d0333d7d8f9eb14ef45ce45a846d37e79cf7a4244b4db36dcb0d3dfe'
 			'0170daefbf4d30f92f343110a6f03a14aedcf7913e465a4a1cc199639169410a',
+			197,
+			1,
 			Address('NAMESPACEWH4MKFMBCVFERDPOOP4FK7MTBXDPZZA'),
 			100000000,
 			None,
@@ -1296,6 +1351,8 @@ EXPECTED_BLOCK_2 = Block(
 			83397,
 			'a80ccd44955ded7d35ee3aa011bfafd3f30cc746f63cb59a9d02171f908a0f4a'
 			'0294fcbba0b2838acd184daf1d9ae3c0f645308b442547156364192cd3d2d605',
+			464,
+			1,
 			10000000,
 			Address('NBMOSAICOD4F54EE5CDMR23CCBGOAM2XSIUX6TRS'),
 			PublicKey('a700809530e5428066807ec0d34859c52e260fc60634aaac13e3972dcfc08736'),
@@ -1313,6 +1370,8 @@ EXPECTED_BLOCK_2 = Block(
 			83397,
 			'7fef5a89a1c6c98347b8d488a8dd28902e8422680f917c28f3ef0100d394b91c'
 			'd85f7cdfd7bdcd6f0cb8089ae9d4e6ef24a8caca35d1cfec7e33c9ccab5e1503',
+			165,
+			1,
 			2,
 			500000,
 			'namespace.test'
@@ -1326,6 +1385,8 @@ EXPECTED_BLOCK_2 = Block(
 			83397,
 			'0e7112b029e030d2d1c7dff79c88a29812f7254422d80e37a7aac5228fff5706'
 			'133500b0119a1327cab8787416b5873cc873e3181066c46cb2b108c5da10d90f',
+			468,
+			1,
 			[
 				CosignSignatureTransaction(
 					261593985,
@@ -1346,6 +1407,8 @@ EXPECTED_BLOCK_2 = Block(
 				73397,
 				83397,
 				None,
+				184,
+				1,
 				150000000000,
 				Address('NBUH72UCGBIB64VYTAAJ7QITJ62BLISFFQOHVP65'),
 				None,
@@ -1363,7 +1426,8 @@ EXPECTED_BLOCK_2 = Block(
 		'fdf6a9830e9320af79123f467fcb03d6beab735575ff50eab363d812c5581436'
 		'2ad7be0503db2ee70e60ac3408d83cdbcbd941067a6df703e0c21c7bf389f105'
 	),
-	2052
+	2052,
+	'438cf6375dab5a0d32f9b7bf151d4539e00a590f7c022d5572c7d41815a24be4'
 )
 
 
@@ -1393,7 +1457,8 @@ async def test_can_query_blocks_after(server):  # pylint: disable=redefined-oute
 			'919ae66a34119b49812b335827b357f86884ab08b628029fd6e8db3572faeb4f'
 			'323a7bf9488c76ef8faa5b513036bbcce2d949ba3e41086d95a54c0007403c0b'
 		),
-		168
+		168,
+		'1dd9d4d7b6af603d29c082f9aa4e123f07d18154ddbcd7ddc6702491b854c5e4'
 	) == blocks[1]
 
 # endregion
@@ -1435,6 +1500,8 @@ async def test_unconfirmed_transactions(server):  # pylint: disable=redefined-ou
 			timestamp=73397,
 			deadline=83397,
 			signature='0' * 128,
+			size=184,
+			version=1,
 			amount=1000000,
 			recipient=Address('NCOPERAWEWCD4A34NP5UQCCKEX44MW4SL3QYJYS5'),
 			mosaics=None,

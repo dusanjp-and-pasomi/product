@@ -1,4 +1,5 @@
-import { TRANSACTION_CHART_TYPE } from '@/constants';
+import { TRANSACTION_CHART_TYPE } from '@/app/constants';
+import { getTransactionTypeInfo } from '@/variant/transaction/transaction-types';
 
 /**
  * Checks if the value is numeric.
@@ -138,6 +139,29 @@ export const truncateDecimals = (num, decimal) => {
 };
 
 /**
+ * Formats an average transaction-per-block value with precision that scales down as the value grows.
+ * Small averages keep decimals to avoid overstating low activity, while larger ones are shown as integers.
+ * @param {number} num - Average value.
+ * @returns {number} Formatted average.
+ * @example
+ * formatTransactionsPerBlock(0.0042); // 0
+ * formatTransactionsPerBlock(2.37); // 2.3
+ * formatTransactionsPerBlock(12.6); // 13
+ */
+export const formatTransactionsPerBlock = num => {
+	if (!isNumeric(num))
+		return '';
+
+	if (num < 1)
+		return truncateDecimals(num, 2);
+
+	if (num < 5)
+		return truncateDecimals(num, 1);
+
+	return Math.round(num);
+};
+
+/**
  * Truncates a string.
  * @param {string} str - String.
  * @param {string} type - Type.
@@ -210,16 +234,6 @@ export const arrayToText = value => {
 export const getRootNamespaceName = namespaceName => namespaceName.split('.')[0];
 
 /**
- * Creates mosaic name.
- * @param {string} namespaceId - Namespace id.
- * @param {string} mosaicId - Mosaic id.
- * @returns {string} Mosaic name.
- * @example
- * createMosaicName('nem', 'xem'); // "nem.xem"
- */
-export const createMosaicName = (namespaceId, mosaicId) => `${namespaceId}.${mosaicId}`;
-
-/**
  * Transforms transaction data row for CSV export.
  * @param {object} row - Data row.
  * @param {Function} translate - Translation function.
@@ -227,9 +241,9 @@ export const createMosaicName = (namespaceId, mosaicId) => `${namespaceId}.${mos
  */
 export const formatTransactionCSV = (row, translate) => {
 	return {
-		[translate('table_field_type')]: translate(`transactionType_${row.type}`),
-		[translate('table_field_sender')]: row.sender,
-		[translate('table_field_recipient')]: row.recipient,
+		[translate('table_field_type')]: translate(getTransactionTypeInfo(row.type).localeKey),
+		[translate('table_field_senderAddress')]: row.senderAddress,
+		[translate('table_field_recipientAddress')]: row.recipientAddress,
 		[translate('table_field_amount')]: row.amount,
 		[translate('table_field_fee')]: row.fee,
 		[translate('table_field_timestamp')]: row.timestamp,
@@ -268,6 +282,21 @@ export const formatBlockCSV = (row, translate) => {
 		[translate('table_field_harvester')]: row.harvester,
 		[translate('table_field_transactionCount')]: row.transactionCount,
 		[translate('table_field_totalFee')]: row.totalFee,
+		[translate('table_field_timestamp')]: row.timestamp
+	};
+};
+
+/**
+ * Transforms harvested block data row for CSV export.
+ * @param {object} row - Data row.
+ * @param {Function} translate - Translation function.
+ * @returns {object} Transformed data row.
+ */
+export const formatHarvestedBlockCSV = (row, translate) => {
+	return {
+		[translate('table_field_height')]: row.height,
+		[translate('table_field_type')]: translate(`rewardType_${row.type}`),
+		[translate('table_field_amount')]: row.amount,
 		[translate('table_field_timestamp')]: row.timestamp
 	};
 };

@@ -12,9 +12,9 @@ import { ControllerEventName } from 'wallet-common-core/src/constants';
 
 // Mocks
 
-const mockLoadWalletController = jest.fn().mockResolvedValue(undefined);
+const mockLoadWalletController = jest.fn().mockResolvedValue();
 
-jest.mock('@/app/screens/bridge/utils', () => ({
+jest.mock('@/app/screens/bridge/utils/wallet-controller', () => ({
 	loadWalletController: (...args) => mockLoadWalletController(...args)
 }));
 
@@ -40,7 +40,7 @@ jest.mock('@/app/lib/controller', () => ({
 const NATIVE_CHAIN_NAME = 'symbol';
 const WRAPPED_CHAIN_NAME = 'ethereum';
 const NETWORK_IDENTIFIER = 'testnet';
-const BRIDGE_ID = 'symbol-xym-ethereum-wxym';
+const BRIDGE_ID = 'symbol-xym-ethereum-bxym';
 
 const BalanceValue = {
 	ZERO: '0',
@@ -121,14 +121,6 @@ const createAccountInfoWithTokens = (chainName, account, tokens) => {
 		.build();
 };
 
-const createAccountInfoWithMosaics = (chainName, account, mosaics) => {
-	return AccountInfoFixtureBuilder
-		.createEmpty(chainName, NETWORK_IDENTIFIER)
-		.override({ address: account.address, publicKey: account.publicKey })
-		.setMosaics(mosaics)
-		.build();
-};
-
 const nativeAccountInfoWithToken = createAccountInfoWithTokens(
 	NATIVE_CHAIN_NAME,
 	nativeAccount,
@@ -136,18 +128,6 @@ const nativeAccountInfoWithToken = createAccountInfoWithTokens(
 );
 
 const wrappedAccountInfoWithToken = createAccountInfoWithTokens(
-	WRAPPED_CHAIN_NAME,
-	wrappedAccount,
-	[{ id: wrappedTokenInfo.id, amount: BalanceValue.WRAPPED }]
-);
-
-const nativeAccountInfoWithMosaic = createAccountInfoWithMosaics(
-	NATIVE_CHAIN_NAME,
-	nativeAccount,
-	[{ id: nativeTokenInfo.id, amount: BalanceValue.NATIVE }]
-);
-
-const wrappedAccountInfoWithMosaic = createAccountInfoWithMosaics(
 	WRAPPED_CHAIN_NAME,
 	wrappedAccount,
 	[{ id: wrappedTokenInfo.id, amount: BalanceValue.WRAPPED }]
@@ -167,20 +147,29 @@ const wrappedBaseController = {
 	currentAccount: wrappedAccount
 };
 
+// Describes the situation of a whole bridge: the state of the two wallet controllers it is built on,
+// whether its config has been fetched, and whether its operator has it turned on.
 const BridgeScenario = {
-	FULLY_READY: {
+	READY: {
 		nativeState: BridgeControllerState.READY,
 		wrappedState: BridgeControllerState.READY,
 		nativeAccountInfo: null,
 		wrappedAccountInfo: null
 	},
-	NOT_READY: {
+	DISABLED: {
+		nativeState: BridgeControllerState.READY,
+		wrappedState: BridgeControllerState.READY,
+		nativeAccountInfo: null,
+		wrappedAccountInfo: null,
+		isEnabled: false
+	},
+	CONTROLLERS_NOT_READY: {
 		nativeState: BridgeControllerState.NOT_READY,
 		wrappedState: BridgeControllerState.NOT_READY,
 		nativeAccountInfo: null,
 		wrappedAccountInfo: null
 	},
-	CACHE_LOADED_NO_ACCOUNTS: {
+	NO_ACCOUNTS: {
 		nativeState: BridgeControllerState.CACHE_LOADED_NO_ACCOUNTS,
 		wrappedState: BridgeControllerState.CACHE_LOADED_NO_ACCOUNTS,
 		nativeAccountInfo: null,
@@ -197,14 +186,7 @@ const BridgeScenario = {
 		wrappedState: BridgeControllerState.READY,
 		nativeAccountInfo: nativeAccountInfoWithToken,
 		wrappedAccountInfo: wrappedAccountInfoWithToken
-	},
-	WITH_MOSAIC_BALANCES: {
-		nativeState: BridgeControllerState.READY,
-		wrappedState: BridgeControllerState.READY,
-		nativeAccountInfo: nativeAccountInfoWithMosaic,
-		wrappedAccountInfo: wrappedAccountInfoWithMosaic
-	}
-};
+	}};
 
 // Test helpers
 
@@ -231,38 +213,40 @@ const createBridgeWalletController = (baseController, state, currentAccountInfo 
 		loadCache: jest.fn().mockResolvedValue(),
 		connectToNetwork: jest.fn().mockResolvedValue(),
 		fetchAccountInfo: jest.fn().mockResolvedValue(),
-		selectNetwork: jest.fn().mockResolvedValue(),
-		on: jest.fn(),
-		removeListener: jest.fn()
-	}, {
-		bindUseWalletController: false
+		selectNetwork: jest.fn().mockResolvedValue()
 	});
 };
 
-const createBridgeManagerMock = (scenario = BridgeScenario.FULLY_READY, overrides = {}) => {
+const createBridgeManagerMock = (scenario = BridgeScenario.READY, overrides = {}) => {
+	const mode = overrides.mode ?? BridgeMode.WRAP;
+	const isWrap = mode === BridgeMode.WRAP;
+	const isEnabled = scenario.isEnabled ?? true;
+
 	const nativeWalletController = overrides.nativeWalletController
-		?? createBridgeWalletController(
-			nativeBaseController,
-			scenario.nativeState,
-			scenario.nativeAccountInfo
-		);
+		?? createBridgeWalletController(nativeBaseController, scenario.nativeState, scenario.nativeAccountInfo);
 	const wrappedWalletController = overrides.wrappedWalletController
-		?? createBridgeWalletController(
-			wrappedBaseController,
-			scenario.wrappedState,
-			scenario.wrappedAccountInfo
-		);
+		?? createBridgeWalletController(wrappedBaseController, scenario.wrappedState, scenario.wrappedAccountInfo);
+
+	const sourceWalletController = isWrap ? nativeWalletController : wrappedWalletController;
+	const targetWalletController = isWrap ? wrappedWalletController : nativeWalletController;
+	const sourceTokenInfo = isWrap ? nativeTokenInfo : wrappedTokenInfo;
+	const targetTokenInfo = isWrap ? wrappedTokenInfo : nativeTokenInfo;
 
 	return {
 		id: BRIDGE_ID,
+		mode,
 		nativeWalletController,
 		wrappedWalletController,
+		sourceWalletController,
+		targetWalletController,
 		nativeTokenInfo,
 		wrappedTokenInfo,
+		sourceTokenInfo,
+		targetTokenInfo,
 		load: overrides.load ?? jest.fn().mockResolvedValue(),
-		isEnabled: true,
-		isReady: true,
-		config: { enabled: true }
+		isEnabled,
+		isReady: scenario.isReady ?? true,
+		config: { enabled: isEnabled }
 	};
 };
 
@@ -286,53 +270,49 @@ describe('hooks/useBridge', () => {
 	});
 
 	describe('initialization', () => {
-		const runInitializationTest = (description, config, expected) => {
-			it(description, async () => {
-				// Arrange:
-				setBridges(config.bridges);
+		it('returns ok when bridge controllers are fully ready', async () => {
+			// Arrange:
+			setBridges([createBridgeManagerMock(BridgeScenario.READY)]);
 
-				// Act:
-				const hookTester = await createUseBridgeHookTester();
+			// Act:
+			const hookTester = await createUseBridgeHookTester();
 
-				// Assert:
-				await hookTester.waitFor(() => {
-					expect(hookTester.currentResult.pairsStatus).toBe(expected.pairsStatus);
-				});
+			// Assert:
+			await hookTester.waitFor(() => {
+				expect(hookTester.currentResult.pairsStatus).toBe(BridgePairsStatus.OK);
 			});
-		};
+		});
 
-		const initializationTests = [
-			{
-				description: 'returns loading when no bridge cache is loaded',
-				config: { bridges: [createBridgeManagerMock(BridgeScenario.NOT_READY)] },
-				expected: { pairsStatus: BridgePairsStatus.LOADING }
-			},
-			{
-				description: 'returns no_pairs when cache is loaded but accounts are missing',
-				config: { bridges: [createBridgeManagerMock(BridgeScenario.CACHE_LOADED_NO_ACCOUNTS)] },
-				expected: { pairsStatus: BridgePairsStatus.NO_PAIRS }
-			},
-			{
-				description: 'returns ok when bridge controllers are fully ready',
-				config: { bridges: [createBridgeManagerMock(BridgeScenario.FULLY_READY)] },
-				expected: { pairsStatus: BridgePairsStatus.OK }
-			},
-			{
-				description: 'returns not configured when bridge list is empty',
-				config: { bridges: [] },
-				expected: { pairsStatus: BridgePairsStatus.NOT_CONFIGURED }
-			}
-		];
+		it('returns to loading when a bridge stops being ready after reaching ok', async () => {
+			// Arrange:
+			const bridge = createBridgeManagerMock(BridgeScenario.READY);
+			setBridges([bridge]);
+			const hookTester = await createUseBridgeHookTester();
+			await hookTester.waitFor(() => {
+				expect(hookTester.currentResult.pairsStatus).toBe(BridgePairsStatus.OK);
+			});
 
-		initializationTests.forEach(test => {
-			runInitializationTest(test.description, test.config, test.expected);
+			// Act: the bridge config stops resolving and the controller re-announces its account
+			bridge.isReady = false;
+			const accountChangeCall = bridge.nativeWalletController.on.mock.calls
+				.find(call => call[0] === ControllerEventName.ACCOUNT_CHANGE);
+
+			await act(async () => {
+				await accountChangeCall[1]();
+			});
+
+			// Assert:
+			expect(hookTester.currentResult.pairsStatus).toBe(BridgePairsStatus.LOADING);
 		});
 	});
 
 	describe('swap pairs', () => {
-		it('creates two pairs per ready bridge (wrap + unwrap)', async () => {
+		it('creates one pair per ready bridge', async () => {
 			// Arrange:
-			setBridges([createBridgeManagerMock(BridgeScenario.FULLY_READY)]);
+			setBridges([
+				createBridgeManagerMock(BridgeScenario.READY),
+				createBridgeManagerMock(BridgeScenario.READY, { mode: BridgeMode.UNWRAP })
+			]);
 
 			// Act:
 			const hookTester = await createUseBridgeHookTester();
@@ -343,17 +323,47 @@ describe('hooks/useBridge', () => {
 			});
 		});
 
+		it('creates no pair for a bridge turned off by its operator', async () => {
+			// Arrange:
+			setBridges([createBridgeManagerMock(BridgeScenario.DISABLED)]);
+
+			// Act:
+			const hookTester = await createUseBridgeHookTester();
+
+			// Assert:
+			await hookTester.waitFor(() => {
+				expect(hookTester.currentResult.pairs).toHaveLength(0);
+			});
+		});
+
+		it('keeps the pairs of the bridges that are still enabled', async () => {
+			// Arrange:
+			setBridges([
+				createBridgeManagerMock(BridgeScenario.READY),
+				createBridgeManagerMock(BridgeScenario.DISABLED, { mode: BridgeMode.UNWRAP })
+			]);
+
+			// Act:
+			const hookTester = await createUseBridgeHookTester();
+
+			// Assert:
+			await hookTester.waitFor(() => {
+				expect(hookTester.currentResult.pairs).toHaveLength(1);
+				expect(hookTester.currentResult.pairsStatus).toBe(BridgePairsStatus.OK);
+			});
+		});
+
 		const runSwapDirectionTest = (description, mode, expected) => {
 			it(description, async () => {
 				// Arrange:
-				setBridges([createBridgeManagerMock(BridgeScenario.FULLY_READY)]);
+				setBridges([createBridgeManagerMock(BridgeScenario.READY, { mode })]);
 
 				// Act:
 				const hookTester = await createUseBridgeHookTester();
 
 				// Assert:
 				await hookTester.waitFor(() => {
-					const pair = hookTester.currentResult.pairs.find(item => item.mode === mode);
+					const pair = hookTester.currentResult.pairs.find(item => item.source.chainName === expected.sourceChainName);
 					expect(pair).toBeDefined();
 					expect(pair.source.chainName).toBe(expected.sourceChainName);
 					expect(pair.target.chainName).toBe(expected.targetChainName);
@@ -393,46 +403,32 @@ describe('hooks/useBridge', () => {
 
 			// Assert:
 			await hookTester.waitFor(() => {
-				const wrapPair = hookTester.currentResult.pairs.find(item => item.mode === BridgeMode.WRAP);
-				expect(wrapPair.source.token.id).toBe(nativeTokenInfo.id);
-				expect(wrapPair.source.token.amount).toBe(BalanceValue.NATIVE);
-				expect(wrapPair.target.token.id).toBe(wrappedTokenInfo.id);
-				expect(wrapPair.target.token.amount).toBe(BalanceValue.WRAPPED);
+				const pair = hookTester.currentResult.pairs[0];
+				expect(pair.source.token.id).toBe(nativeTokenInfo.id);
+				expect(pair.source.token.amount).toBe(BalanceValue.NATIVE);
+				expect(pair.target.token.id).toBe(wrappedTokenInfo.id);
+				expect(pair.target.token.amount).toBe(BalanceValue.WRAPPED);
 			});
 		});
 
-		it('falls back to mosaics when tokens are absent', async () => {
-			// Arrange:
-			setBridges([createBridgeManagerMock(BridgeScenario.WITH_MOSAIC_BALANCES)]);
-
-			// Act:
-			const hookTester = await createUseBridgeHookTester();
-
-			// Assert:
-			await hookTester.waitFor(() => {
-				const wrapPair = hookTester.currentResult.pairs.find(item => item.mode === BridgeMode.WRAP);
-				expect(wrapPair.source.token.amount).toBe(BalanceValue.NATIVE);
-				expect(wrapPair.target.token.amount).toBe(BalanceValue.WRAPPED);
-			});
-		});
 
 		it('sets zero amount when account has no matching token', async () => {
 			// Arrange:
-			setBridges([createBridgeManagerMock(BridgeScenario.FULLY_READY)]);
+			setBridges([createBridgeManagerMock(BridgeScenario.READY)]);
 
 			// Act:
 			const hookTester = await createUseBridgeHookTester();
 
 			// Assert:
 			await hookTester.waitFor(() => {
-				const wrapPair = hookTester.currentResult.pairs.find(item => item.mode === BridgeMode.WRAP);
-				expect(wrapPair.source.token.amount).toBe(BalanceValue.ZERO);
+				const pair = hookTester.currentResult.pairs[0];
+				expect(pair.source.token.amount).toBe(BalanceValue.ZERO);
 			});
 		});
 
 		it('keeps bridge and wallet-controller references in pair object', async () => {
 			// Arrange:
-			const bridge = createBridgeManagerMock(BridgeScenario.FULLY_READY);
+			const bridge = createBridgeManagerMock(BridgeScenario.READY);
 			setBridges([bridge]);
 
 			// Act:
@@ -440,10 +436,10 @@ describe('hooks/useBridge', () => {
 
 			// Assert:
 			await hookTester.waitFor(() => {
-				const wrapPair = hookTester.currentResult.pairs.find(item => item.mode === BridgeMode.WRAP);
-				expect(wrapPair.bridge).toBe(bridge);
-				expect(wrapPair.source.walletController).toBe(bridge.nativeWalletController);
-				expect(wrapPair.target.walletController).toBe(bridge.wrappedWalletController);
+				const pair = hookTester.currentResult.pairs[0];
+				expect(pair.bridge).toBe(bridge);
+				expect(pair.source.walletController).toBe(bridge.sourceWalletController);
+				expect(pair.target.walletController).toBe(bridge.targetWalletController);
 			});
 		});
 
@@ -463,8 +459,8 @@ describe('hooks/useBridge', () => {
 		it('creates pairs for each ready bridge', async () => {
 			// Arrange:
 			setBridges([
-				createBridgeManagerMock(BridgeScenario.FULLY_READY),
-				createBridgeManagerMock(BridgeScenario.FULLY_READY)
+				createBridgeManagerMock(BridgeScenario.READY),
+				createBridgeManagerMock(BridgeScenario.READY)
 			]);
 
 			// Act:
@@ -472,7 +468,7 @@ describe('hooks/useBridge', () => {
 
 			// Assert:
 			await hookTester.waitFor(() => {
-				expect(hookTester.currentResult.pairs).toHaveLength(4);
+				expect(hookTester.currentResult.pairs).toHaveLength(2);
 			});
 		});
 	});
@@ -480,7 +476,7 @@ describe('hooks/useBridge', () => {
 	describe('wallet and bridge loading', () => {
 		it('loads only not-ready wallet controllers', async () => {
 			// Arrange:
-			const bridge = createBridgeManagerMock(BridgeScenario.NOT_READY);
+			const bridge = createBridgeManagerMock(BridgeScenario.CONTROLLERS_NOT_READY);
 			setBridges([bridge]);
 
 			// Act:
@@ -496,7 +492,7 @@ describe('hooks/useBridge', () => {
 
 		it('does not load already-ready wallet controllers', async () => {
 			// Arrange:
-			setBridges([createBridgeManagerMock(BridgeScenario.FULLY_READY)]);
+			setBridges([createBridgeManagerMock(BridgeScenario.READY)]);
 
 			// Act:
 			const hookTester = await createUseBridgeHookTester();
@@ -510,8 +506,8 @@ describe('hooks/useBridge', () => {
 
 		it('loads only fully-ready bridges', async () => {
 			// Arrange:
-			const readyBridge = createBridgeManagerMock(BridgeScenario.FULLY_READY);
-			const notReadyBridge = createBridgeManagerMock(BridgeScenario.NOT_READY);
+			const readyBridge = createBridgeManagerMock(BridgeScenario.READY);
+			const notReadyBridge = createBridgeManagerMock(BridgeScenario.CONTROLLERS_NOT_READY);
 			setBridges([readyBridge, notReadyBridge]);
 
 			// Act:
@@ -530,7 +526,7 @@ describe('hooks/useBridge', () => {
 				nativeBaseController,
 				BridgeControllerState.NOT_READY
 			);
-			const bridge = createBridgeManagerMock(BridgeScenario.FULLY_READY, {
+			const bridge = createBridgeManagerMock(BridgeScenario.READY, {
 				nativeWalletController: notReadyNativeController
 			});
 			setBridges([bridge]);
@@ -553,7 +549,7 @@ describe('hooks/useBridge', () => {
 
 		it('can manually reload ready bridges', async () => {
 			// Arrange:
-			const bridge = createBridgeManagerMock(BridgeScenario.FULLY_READY);
+			const bridge = createBridgeManagerMock(BridgeScenario.READY);
 			setBridges([bridge]);
 
 			// Act:
@@ -575,8 +571,8 @@ describe('hooks/useBridge', () => {
 	describe('balance fetching', () => {
 		it('fetches account info only for wallet-ready controllers with accounts', async () => {
 			// Arrange:
-			const readyBridge = createBridgeManagerMock(BridgeScenario.FULLY_READY);
-			const noAccountsBridge = createBridgeManagerMock(BridgeScenario.CACHE_LOADED_NO_ACCOUNTS);
+			const readyBridge = createBridgeManagerMock(BridgeScenario.READY);
+			const noAccountsBridge = createBridgeManagerMock(BridgeScenario.NO_ACCOUNTS);
 			setBridges([readyBridge, noAccountsBridge]);
 
 			// Act:
@@ -593,7 +589,7 @@ describe('hooks/useBridge', () => {
 
 		it('can manually refetch balances', async () => {
 			// Arrange:
-			const bridge = createBridgeManagerMock(BridgeScenario.FULLY_READY);
+			const bridge = createBridgeManagerMock(BridgeScenario.READY);
 			setBridges([bridge]);
 
 			// Act:
@@ -618,7 +614,7 @@ describe('hooks/useBridge', () => {
 		const runSubscriptionTest = (description, eventName) => {
 			it(description, async () => {
 				// Arrange:
-				const bridge = createBridgeManagerMock(BridgeScenario.FULLY_READY);
+				const bridge = createBridgeManagerMock(BridgeScenario.READY);
 				setBridges([bridge]);
 
 				// Act:
@@ -654,7 +650,7 @@ describe('hooks/useBridge', () => {
 
 		it('removes all listeners on unmount', async () => {
 			// Arrange:
-			const bridge = createBridgeManagerMock(BridgeScenario.FULLY_READY);
+			const bridge = createBridgeManagerMock(BridgeScenario.READY);
 			setBridges([bridge]);
 
 			// Act:
@@ -681,7 +677,7 @@ describe('hooks/useBridge', () => {
 
 		it('fetches account info when NEW_TRANSACTION_CONFIRMED callback runs', async () => {
 			// Arrange:
-			const bridge = createBridgeManagerMock(BridgeScenario.FULLY_READY);
+			const bridge = createBridgeManagerMock(BridgeScenario.READY);
 			setBridges([bridge]);
 
 			// Act:

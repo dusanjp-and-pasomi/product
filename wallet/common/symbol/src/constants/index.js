@@ -1,3 +1,5 @@
+import { constants } from 'wallet-common-core';
+
 export const TransactionGroup = {
 	CONFIRMED: 'confirmed',
 	UNCONFIRMED: 'unconfirmed',
@@ -10,6 +12,8 @@ export const TransactionAnnounceGroup = {
 	PARTIAL: 'partial',
 	COSIGNATURE: 'cosignature'
 };
+
+export const { MessageKind } = constants;
 
 export const MessageType = {
 	PlainText: 0,
@@ -49,8 +53,25 @@ export const TransactionType = {
 export const TransactionBundleType = {
 	DEFAULT: 'default',
 	MULTISIG_TRANSFER: 'multisig-transfer',
-	DELEGATED_HARVESTING: 'delegated-harvesting'
+	MULTISIG_ACCOUNT_MODIFICATION: 'multisig-account-modification',
+	DELEGATED_HARVESTING: 'delegated-harvesting',
+	MULTISIG_DELEGATED_HARVESTING: 'multisig-delegated-harvesting',
+	MOSAIC_CREATION: 'mosaic-creation',
+	MULTISIG_MOSAIC_CREATION: 'multisig-mosaic-creation',
+	MOSAIC_SUPPLY_CHANGE: 'mosaic-supply-change',
+	MULTISIG_MOSAIC_SUPPLY_CHANGE: 'multisig-mosaic-supply-change',
+	MOSAIC_REVOCATION: 'mosaic-revocation',
+	MULTISIG_MOSAIC_REVOCATION: 'multisig-mosaic-revocation'
 };
+
+export const MULTISIG_BUNDLE_TYPES = [
+	TransactionBundleType.MULTISIG_TRANSFER,
+	TransactionBundleType.MULTISIG_ACCOUNT_MODIFICATION,
+	TransactionBundleType.MULTISIG_DELEGATED_HARVESTING,
+	TransactionBundleType.MULTISIG_MOSAIC_CREATION,
+	TransactionBundleType.MULTISIG_MOSAIC_SUPPLY_CHANGE,
+	TransactionBundleType.MULTISIG_MOSAIC_REVOCATION
+];
 
 export const HarvestingStatus = {
 	INACTIVE: 'inactive',
@@ -232,3 +253,9 @@ export const MosaicFlags = {
 	RESTRICTABLE: 4,
 	REVOKABLE: 8
 };
+
+export const SINGLE_TRANSACTION_DEADLINE_HOURS = 2;
+export const MULTISIG_TRANSACTION_DEADLINE_HOURS = 48;
+export const EMPTY_AGGREGATE_HASH = '0000000000000000000000000000000000000000000000000000000000000000';
+export const HASH_LOCK_AMOUNT = '10';
+export const HASH_LOCK_DURATION = 1000;

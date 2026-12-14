@@ -19,6 +19,9 @@ jest.mock('@/app/screens/account/hooks', () => ({
 	useAccountBalances: jest.fn(() => ({
 		accountBalances: {},
 		refetch: jest.fn()
+	})),
+	useAccountMultisigStates: jest.fn(() => ({
+		accountMultisigStates: {}
 	}))
 }));
 
@@ -33,13 +36,13 @@ const TICKER = 'XYM';
 
 const SCREEN_TEXT = {
 	// Card Titles
-	textCardTitleAccount: 'c_accountCard_title_account',
-	textCardTitleBalance: 'c_accountCard_title_balance',
-	textCardTitleAddress: 'c_accountCard_title_address',
+	textCardTitleAccount: 'fieldTitle_account',
+	textCardTitleBalance: 'fieldTitle_balance',
+	textCardTitleAddress: 'fieldTitle_address',
 
 	// Dialog
-	dialogRemoveExternalTitle: 's_accountList_confirm_removeExternal_title',
-	dialogRemoveExternalBody: 's_accountList_confirm_removeExternal_body',
+	dialogRemoveImportedTitle: 'screen_account_dialog_removeImportedAccount_title',
+	dialogRemoveImportedBody: 'screen_account_dialog_removeImportedAccount_description',
 
 	// Button TestIDs
 	testIdButtonHide: 'icon-hide',
@@ -47,7 +50,10 @@ const SCREEN_TEXT = {
 
 	// Button Labels (accessibility labels for ButtonCircle)
 	buttonAddAccountLabel: 'account-add',
-	buttonConfirm: 'button_confirm'
+	buttonConfirm: 'button_confirm',
+
+	// Icon Labels
+	labelLockIcon: 'lock icon'
 };
 
 // Account Fixtures
@@ -67,10 +73,10 @@ const seedAccount2 = AccountFixtureBuilder
 	.setAccountType(WalletAccountType.MNEMONIC)
 	.build();
 
-const externalAccount = AccountFixtureBuilder
+const importedAccount = AccountFixtureBuilder
 	.createWithAccount(CHAIN_NAME, NETWORK_IDENTIFIER_TESTNET, 3)
 	.setAccountType(WalletAccountType.EXTERNAL)
-	.setName('External Account')
+	.setName('Imported Account')
 	.build();
 
 const mainnetSeedAccount = AccountFixtureBuilder
@@ -88,7 +94,7 @@ const networkPropertiesTestnet = NetworkPropertiesFixtureBuilder
 // Account Lists
 
 const ACCOUNTS_WITH_MULTIPLE_SEED = [rootSeedAccount, seedAccount1, seedAccount2];
-const ACCOUNTS_WITH_EXTERNAL = [rootSeedAccount, seedAccount1, externalAccount];
+const ACCOUNTS_WITH_IMPORTED = [rootSeedAccount, seedAccount1, importedAccount];
 const ACCOUNTS_SINGLE = [rootSeedAccount];
 
 // Account Balances
@@ -97,7 +103,25 @@ const MOCK_BALANCES = {
 	[rootSeedAccount.publicKey]: { balance: '100', balanceChange: '0' },
 	[seedAccount1.publicKey]: { balance: '250', balanceChange: '0' },
 	[seedAccount2.publicKey]: { balance: '75', balanceChange: '0' },
-	[externalAccount.publicKey]: { balance: '500', balanceChange: '0' }
+	[importedAccount.publicKey]: { balance: '500', balanceChange: '0' }
+};
+
+// Account Multisig States
+
+const MULTISIG_STATES_NONE = {
+	[rootSeedAccount.publicKey]: false,
+	[seedAccount1.publicKey]: false,
+	[seedAccount2.publicKey]: false
+};
+const MULTISIG_STATES_SEED_ACCOUNT_1 = {
+	[rootSeedAccount.publicKey]: false,
+	[seedAccount1.publicKey]: true,
+	[seedAccount2.publicKey]: false
+};
+const MULTISIG_STATES_SEED_ACCOUNTS_1_AND_2 = {
+	[rootSeedAccount.publicKey]: false,
+	[seedAccount1.publicKey]: true,
+	[seedAccount2.publicKey]: true
 };
 
 // Wallet Controller Mock
@@ -127,12 +151,20 @@ const mockAccountBalances = (balances = MOCK_BALANCES) => {
 	});
 };
 
+const mockAccountMultisigStates = (multisigStates = MULTISIG_STATES_NONE) => {
+	const { useAccountMultisigStates } = require('@/app/screens/account/hooks');
+	useAccountMultisigStates.mockReturnValue({
+		accountMultisigStates: multisigStates
+	});
+};
+
 describe('screens/account/AccountList', () => {
 	beforeEach(() => {
 		jest.useFakeTimers();
 		mockLocalization();
 		mockRouter();
 		mockAccountBalances();
+		mockAccountMultisigStates();
 		jest.clearAllMocks();
 	});
 
@@ -256,6 +288,76 @@ describe('screens/account/AccountList', () => {
 				runBalanceDisplayTest(test.description, test.config, test.expected);
 			});
 		});
+
+		describe('multisig accounts', () => {
+			const runMultisigCardTest = (description, config, expected) => {
+				it(description, () => {
+					// Arrange:
+					mockWalletControllerConfigured({
+						currentAccount: config.currentAccount,
+						accounts: { testnet: ACCOUNTS_WITH_MULTIPLE_SEED }
+					});
+					mockAccountMultisigStates(config.multisigStates);
+
+					// Act:
+					const screenTester = new ScreenTester(AccountList);
+
+					// Assert:
+					screenTester.expectElementCount(SCREEN_TEXT.labelLockIcon, expected.lockIconCount, 'label');
+				});
+			};
+
+			const multisigCardTests = [
+				{
+					description: 'renders lock icon for multisig account',
+					config: {
+						currentAccount: rootSeedAccount,
+						multisigStates: MULTISIG_STATES_SEED_ACCOUNT_1
+					},
+					expected: { lockIconCount: 1 }
+				},
+				{
+					description: 'renders lock icon for each multisig account',
+					config: {
+						currentAccount: rootSeedAccount,
+						multisigStates: MULTISIG_STATES_SEED_ACCOUNTS_1_AND_2
+					},
+					expected: { lockIconCount: 2 }
+				},
+				{
+					description: 'renders lock icon for selected multisig account',
+					config: {
+						currentAccount: seedAccount1,
+						multisigStates: MULTISIG_STATES_SEED_ACCOUNT_1
+					},
+					expected: { lockIconCount: 1 }
+				},
+				{
+					description: 'does not render lock icon for regular accounts',
+					config: {
+						currentAccount: rootSeedAccount,
+						multisigStates: MULTISIG_STATES_NONE
+					},
+					expected: { lockIconCount: 0 }
+				}
+			];
+
+			multisigCardTests.forEach(test => {
+				runMultisigCardTest(test.description, test.config, test.expected);
+			});
+
+			it('resolves multisig states with the wallet controller', () => {
+				// Arrange:
+				const { useAccountMultisigStates } = require('@/app/screens/account/hooks');
+				const walletControllerMock = mockWalletControllerConfigured();
+
+				// Act:
+				new ScreenTester(AccountList);
+
+				// Assert:
+				expect(useAccountMultisigStates).toHaveBeenCalledWith(walletControllerMock);
+			});
+		});
 	});
 
 	describe('account selection', () => {
@@ -317,11 +419,11 @@ describe('screens/account/AccountList', () => {
 			});
 		});
 
-		describe('external account removal', () => {
-			it('shows confirmation dialog when removing external account', async () => {
+		describe('imported account removal', () => {
+			it('shows confirmation dialog when removing imported account', async () => {
 				// Arrange:
 				mockWalletControllerConfigured({
-					accounts: { testnet: ACCOUNTS_WITH_EXTERNAL }
+					accounts: { testnet: ACCOUNTS_WITH_IMPORTED }
 				});
 				const screenTester = new ScreenTester(AccountList);
 
@@ -331,17 +433,17 @@ describe('screens/account/AccountList', () => {
 
 				// Assert:
 				screenTester.expectText([
-					SCREEN_TEXT.dialogRemoveExternalTitle,
-					SCREEN_TEXT.dialogRemoveExternalBody
+					SCREEN_TEXT.dialogRemoveImportedTitle,
+					SCREEN_TEXT.dialogRemoveImportedBody
 				]);
 			});
 
-			it('removes external account after confirmation', async () => {
+			it('removes imported account after confirmation', async () => {
 				// Arrange:
 				const removeAccountMock = jest.fn().mockResolvedValue();
 				mockWalletControllerConfigured({
 					removeAccount: removeAccountMock,
-					accounts: { testnet: ACCOUNTS_WITH_EXTERNAL }
+					accounts: { testnet: ACCOUNTS_WITH_IMPORTED }
 				});
 				const screenTester = new ScreenTester(AccountList);
 
@@ -353,7 +455,7 @@ describe('screens/account/AccountList', () => {
 
 				// Assert:
 				expect(removeAccountMock).toHaveBeenCalledWith({
-					publicKey: externalAccount.publicKey,
+					publicKey: importedAccount.publicKey,
 					networkIdentifier: NETWORK_IDENTIFIER_TESTNET
 				});
 			});

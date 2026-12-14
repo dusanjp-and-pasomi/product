@@ -1,44 +1,60 @@
-import { fetchAccountInfo } from '@/api/accounts';
-import { search } from '@/api/search';
-import { fetchPriceByDate } from '@/api/stats';
-import { fetchTransactionPage } from '@/api/transactions';
-import AccountMultisigTree from '@/components/AccountMultisigTree';
-import Avatar from '@/components/Avatar';
-import ButtonCSV from '@/components/ButtonCSV';
-import Field from '@/components/Field';
-import FieldTimestamp from '@/components/FieldTimestamp';
-import Filter from '@/components/Filter';
-import ItemTransactionMobile from '@/components/ItemTransactionMobile';
-import Section from '@/components/Section';
-import Separator from '@/components/Separator';
-import Table from '@/components/Table';
-import ValueAccount from '@/components/ValueAccount';
-import ValueAccountBalance from '@/components/ValueAccountBalance';
-import ValueBlockHeight from '@/components/ValueBlockHeight';
-import ValueCopy from '@/components/ValueCopy';
-import ValueLabel from '@/components/ValueLabel';
-import ValueList from '@/components/ValueList';
-import ValueMosaic from '@/components/ValueMosaic';
-import ValueTimestamp from '@/components/ValueTimestamp';
-import ValueTransactionDirection from '@/components/ValueTransactionDirection';
-import ValueTransactionHash from '@/components/ValueTransactionHash';
-import ValueTransactionType from '@/components/ValueTransactionType';
-import { STORAGE_KEY, TRANSACTION_TYPE } from '@/constants';
-import styles from '@/styles/pages/AccountInfo.module.scss';
-import { formatMosaicCSV, formatTransactionCSV, useClientSideFilter, usePagination, useStorage, useUserCurrencyAmount } from '@/utils';
+import { fetchAccountHarvestedBlockPage, fetchAccountInfo } from '@/app/api/accounts';
+import { search } from '@/app/api/search';
+import { fetchPriceByDate } from '@/app/api/stats';
+import { fetchTransactionPage } from '@/app/api/transactions';
+import AccountMultisigTree from '@/app/components/AccountMultisigTree';
+import Avatar from '@/app/components/Avatar';
+import ButtonCSV from '@/app/components/ButtonCSV';
+import Field from '@/app/components/Field';
+import FieldTimestamp from '@/app/components/FieldTimestamp';
+import Filter from '@/app/components/Filter';
+import ItemHarvestedBlockMobile from '@/app/components/ItemHarvestedBlockMobile';
+import ItemTransactionMobile from '@/app/components/ItemTransactionMobile';
+import Section from '@/app/components/Section';
+import Separator from '@/app/components/Separator';
+import Table from '@/app/components/Table';
+import ValueAccount from '@/app/components/ValueAccount';
+import ValueAccountBalance from '@/app/components/ValueAccountBalance';
+import ValueBlockHeight from '@/app/components/ValueBlockHeight';
+import ValueCopy from '@/app/components/ValueCopy';
+import ValueLabel from '@/app/components/ValueLabel';
+import ValueList from '@/app/components/ValueList';
+import ValueMosaic from '@/app/components/ValueMosaic';
+import ValueRewardType from '@/app/components/ValueRewardType';
+import ValueTimestamp from '@/app/components/ValueTimestamp';
+import ValueTransactionDirection from '@/app/components/ValueTransactionDirection';
+import ValueTransactionHash from '@/app/components/ValueTransactionHash';
+import ValueTransactionType from '@/app/components/ValueTransactionType';
+import config from '@/app/config';
+import { STORAGE_KEY } from '@/app/constants';
+import styles from '@/app/styles/pages/AccountInfo.module.scss';
+import {
+	createAccountTransaction,
+	formatHarvestedBlockCSV,
+	formatMosaicCSV,
+	formatTransactionCSV,
+	useClientSideFilter,
+	usePagination,
+	useStorage,
+	useUserCurrencyAmount
+} from '@/app/utils';
+import { accountInfoPageConfig } from '@/variant/config/account-info-page-config';
+import { TRANSACTION_TYPE } from '@/variant/transaction/transaction-types';
 import Head from 'next/head';
 import { useTranslation } from 'next-i18next';
 import { serverSideTranslations } from 'next-i18next/serverSideTranslations';
+import { useEffect } from 'react';
 
 export const getServerSideProps = async ({ locale, params }) => {
 	const accountInfo = await fetchAccountInfo(params.address);
-	const transactionsPage = await fetchTransactionPage({ address: params.address });
 
 	if (!accountInfo) {
 		return {
 			notFound: true
 		};
 	}
+
+	const transactionsPage = await fetchTransactionPage({ address: params.address });
 
 	return {
 		props: {
@@ -56,6 +72,8 @@ const AccountInfo = ({ accountInfo, preloadedTransactions }) => {
 	const balanceInUserCurrency = useUserCurrencyAmount(fetchPriceByDate, accountInfo.balance, userCurrency);
 	const { t } = useTranslation();
 	const transactionPagination = usePagination(fetchTransactionPage, preloadedTransactions, { address });
+	const transactions = transactionPagination.data.map(transaction => createAccountTransaction(transaction, address));
+	const harvestedBlockPagination = usePagination(fetchAccountHarvestedBlockPage, [], { address });
 	const mosaics = useClientSideFilter(accountInfo.mosaics);
 	const isMultisigSectionShown = accountInfo.isMultisig || accountInfo.cosignatoryOf.length > 0;
 
@@ -84,7 +102,7 @@ const AccountInfo = ({ accountInfo, preloadedTransactions }) => {
 			renderValue: value => <ValueTransactionDirection value={value} />
 		},
 		{
-			key: 'account',
+			key: 'accountAddress',
 			size: '20rem',
 			renderValue: value => <ValueAccount address={value} size="md" />
 		},
@@ -118,6 +136,37 @@ const AccountInfo = ({ accountInfo, preloadedTransactions }) => {
 			size: '10rem',
 			renderTitle: () => <FieldTimestamp />,
 			renderValue: value => <ValueTimestamp value={value} hasTime />
+		}
+	];
+	const harvestedBlockTableColumns = [
+		{
+			key: 'height',
+			size: '10rem',
+			renderValue: value => <ValueBlockHeight value={value} />
+		},
+		{
+			key: 'type',
+			size: '10rem',
+			renderValue: value => <ValueRewardType value={value} />
+		},
+		{
+			key: 'amount',
+			size: '10rem',
+			renderValue: value => <ValueMosaic amount={value} isNative />
+		},
+		{
+			key: 'timestamp',
+			size: '10rem',
+			renderTitle: () => <FieldTimestamp />,
+			renderValue: value => <ValueTimestamp value={value} hasTime />
+		}
+	];
+	const harvestedBlockFilterConfig = [
+		{
+			name: 'isRewardedOnly',
+			title: t('filter_hideEmptyBlocks'),
+			description: t('filter_hideEmptyBlocks_description'),
+			type: 'boolean'
 		}
 	];
 	const transactionFilterConfig = [
@@ -154,6 +203,10 @@ const AccountInfo = ({ accountInfo, preloadedTransactions }) => {
 		}
 	];
 
+	useEffect(() => {
+		harvestedBlockPagination.initialRequest();
+	}, [accountInfo]);
+
 	return (
 		<div className={styles.wrapper}>
 			<Head>
@@ -165,8 +218,17 @@ const AccountInfo = ({ accountInfo, preloadedTransactions }) => {
 						<div className="layout-flex-row">
 							<Avatar type="account" value={accountInfo.address} size="xl" />
 							<div className="layout-flex-row-stacked">
-								{accountInfo.isHarvestingActive && <ValueLabel type="harvesting" text={t('label_harvesting')} />}
+								{accountInfo.isHarvestingActive && (
+									<ValueLabel
+										type="harvesting"
+										text={t('label_harvesting')}
+										title={t('label_harvesting_description', { days: config.PUBLIC_HARVESTING_ACTIVE_WINDOW_DAYS })}
+									/>
+								)}
 								{accountInfo.isMultisig && <ValueLabel type="multisig" text={t('label_multisig')} />}
+								{!!accountInfo.mainAddress && (
+									<ValueLabel type="linked" text={t('label_linked')} title={t('label_linked_description')} isIconHidden />
+								)}
 							</div>
 						</div>
 						<Field title={t('field_balance')}>
@@ -199,24 +261,63 @@ const AccountInfo = ({ accountInfo, preloadedTransactions }) => {
 					</div>
 				</Section>
 			</div>
-			<Section title={t('section_accountState')} cardClassName={styles.stateSectionCard}>
-				<div className="layout-flex-col">
-					<div className="layout-flex-row-mobile-col">
-						<Filter
-							data={mosaicFilterConfig}
-							value={mosaics.filter}
-							onChange={mosaics.changeFilter}
-							search={search}
-						/>
-						<ButtonCSV data={mosaics.data} fileName={`mosaics-${address}`} format={row => formatMosaicCSV(row, t)} />
-					</div>
-					<div className={styles.stateTable}>
-						{mosaics.data.map((item, key) => (
-							<ValueMosaic size="md" mosaicId={item.id} mosaicName={item.name} amount={item.amount} key={'ownmos' + key} />
-						))}
-					</div>
-				</div>
-			</Section>
+			<Section
+				title={t('section_accountState')}
+				cardClassName={styles.stateSectionCard}
+				tabs={[
+					{
+						label: t('section_assets'),
+						content: (
+							<div className="layout-flex-col">
+								<div className="layout-flex-row-mobile-col">
+									<Filter
+										data={mosaicFilterConfig}
+										value={mosaics.filter}
+										onChange={mosaics.changeFilter}
+										search={search}
+									/>
+									<ButtonCSV
+										data={mosaics.data}
+										fileName={`mosaics-${address}`}
+										format={row => formatMosaicCSV(row, t)}
+									/>
+								</div>
+								<div className={styles.stateTable}>
+									{mosaics.data.map((item, key) => (
+										<ValueMosaic
+											size="md"
+											mosaicId={item.id}
+											mosaicName={item.name}
+											amount={item.amount}
+											key={'ownmos' + key}
+										/>
+									))}
+								</div>
+							</div>
+						)
+					},
+					{
+						label: t('section_linkedKeys'),
+						content: (
+							<div className="layout-flex-col-fields">
+								{!!accountInfo.linkedAddress && (
+									<Field title={t('field_linkedAccount')}>
+										<ValueAccount address={accountInfo.linkedAddress} size="sm" />
+									</Field>
+								)}
+								{!!accountInfo.mainAddress && (
+									<Field title={t('field_mainAccount')} description={t('field_mainAccount_description')}>
+										<ValueAccount address={accountInfo.mainAddress} size="sm" />
+									</Field>
+								)}
+								{!accountInfo.linkedAddress && !accountInfo.mainAddress && (
+									<div className="value-description">{t('message_noLinkedKeys')}</div>
+								)}
+							</div>
+						)
+					}
+				]}
+			/>
 			{isMultisigSectionShown && (
 				<Section title={t('section_multisig')}>
 					<div className="layout-flex-row-mobile-col">
@@ -260,31 +361,83 @@ const AccountInfo = ({ accountInfo, preloadedTransactions }) => {
 					</div>
 				</Section>
 			)}
-			<Section title={t('section_transactions')}>
-				<div className="layout-flex-col">
-					<div className="layout-flex-row-mobile-col">
-						<Filter
-							isSelectedItemsShown
-							data={transactionFilterConfig}
-							isDisabled={transactionPagination.isLoading}
-							value={transactionPagination.filter}
-							onChange={transactionPagination.changeFilter}
-							onClear={transactionPagination.clearFilter}
-							search={search}
-						/>
-						<ButtonCSV data={transactionPagination.data} fileName={`transactions-${address}`} format={formatTransactionCSV} />
-					</div>
-					<Table
-						data={transactionPagination.data}
-						columns={transactionTableColumns}
-						renderItemMobile={data => <ItemTransactionMobile data={data} isTimestampShown />}
-						isLoading={transactionPagination.isLoading}
-						isLastPage={transactionPagination.isLastPage}
-						onEndReached={transactionPagination.requestNextPage}
-						isLastColumnAligned={true}
-					/>
-				</div>
-			</Section>
+			<Section
+				title={t('section_history')}
+				tabs={[
+					{
+						label: t('section_transactions'),
+						content: (
+							<div className="layout-flex-col">
+								<div className="layout-flex-row-mobile-col">
+									<Filter
+										isSelectedItemsShown
+										data={transactionFilterConfig}
+										isDisabled={transactionPagination.isLoading}
+										value={transactionPagination.filter}
+										onChange={transactionPagination.changeFilter}
+										onClear={transactionPagination.clearFilter}
+										search={search}
+									/>
+									<ButtonCSV
+										data={transactionPagination.data}
+										fileName={`transactions-${address}`}
+										format={formatTransactionCSV}
+									/>
+								</div>
+								<Table
+									data={transactions}
+									columns={transactionTableColumns}
+									renderItemMobile={data => <ItemTransactionMobile data={data} isTimestampShown />}
+									isLoading={transactionPagination.isLoading}
+									isLastPage={transactionPagination.isLastPage}
+									onEndReached={transactionPagination.requestNextPage}
+									isLastColumnAligned={true}
+								/>
+							</div>
+						)
+					},
+					{
+						label: t('section_harvested'),
+						content: (
+							<div className="layout-flex-col">
+								{accountInfoPageConfig.isEmptyBlockFilterVisible ? (
+									<div className="layout-flex-row-mobile-col">
+										<Filter
+											data={harvestedBlockFilterConfig}
+											isDisabled={harvestedBlockPagination.isLoading}
+											value={harvestedBlockPagination.filter}
+											onChange={harvestedBlockPagination.changeFilter}
+											onClear={harvestedBlockPagination.clearFilter}
+										/>
+										<ButtonCSV
+											data={harvestedBlockPagination.data}
+											fileName={`harvested-blocks-${address}`}
+											format={formatHarvestedBlockCSV}
+										/>
+									</div>
+								) : (
+									<ButtonCSV
+										className="layout-align-end"
+										data={harvestedBlockPagination.data}
+										fileName={`harvested-blocks-${address}`}
+										format={formatHarvestedBlockCSV}
+									/>
+								)}
+								<Table
+									data={harvestedBlockPagination.data}
+									columns={harvestedBlockTableColumns}
+									renderItemMobile={data => <ItemHarvestedBlockMobile data={data} />}
+									isLoading={harvestedBlockPagination.isLoading}
+									isLastPage={harvestedBlockPagination.isLastPage}
+									isError={harvestedBlockPagination.isError}
+									onEndReached={harvestedBlockPagination.requestNextPage}
+									isLastColumnAligned
+								/>
+							</div>
+						)
+					}
+				]}
+			/>
 		</div>
 	);
 };

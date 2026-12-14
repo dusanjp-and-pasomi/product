@@ -1,0 +1,296 @@
+import { BridgeTransactionWorkflowStatus } from '../constants';
+import { TransactionWorkflowStatus } from '@/app/components/templates/TransactionScreenTemplate/constants';
+import { useStandardTransactionWorkflow } from '@/app/components/templates/TransactionScreenTemplate/hooks';
+import { useEffect } from 'react';
+
+/** @typedef {import('@/app/screens/bridge/types/Bridge').DualWorkflowMeta} DualWorkflowMeta */
+/** @typedef {import('@/app/screens/bridge/types/Bridge').SingleWorkflowMeta} SingleWorkflowMeta */
+/** @typedef {import('@/app/screens/bridge/types/Bridge').StepFees} StepFees */
+/** @typedef {import('@/app/screens/bridge/types/Bridge').SwapStep} SwapStep */
+/** @typedef {import('@/app/screens/bridge/types/Bridge').WorkflowMetaSide} WorkflowMetaSide */
+/** @typedef {import('@/app/screens/bridge/types/Bridge').WorkflowStepMeta} WorkflowStepMeta */
+/** @typedef {import('@/app/types/Wallet').WalletController} WalletController */
+/** @typedef {import('@/app/types/Token').TokenInfo} TokenInfo */
+/** @typedef {import('@/app/types/Transaction').TransactionFeeTiers} TransactionFeeTiers */
+/** @typedef {import('@/app/types/Transaction').TransactionFeeTierLevel} TransactionFeeTierLevel */
+/** @typedef {import('@/app/types/Transaction').TransactionBundle} TransactionBundle */
+/** @typedef {function(number): Promise<TransactionBundle>} CreateTransactionCallback */
+
+const EMPTY_SETUP = {
+	createTransaction: () => {
+		throw new Error('createTransaction callback is required');
+	},
+	walletController: null,
+	transactionFeeTiers: null,
+	transactionFeeTierLevel: null
+};
+
+/**
+ * Creates metadata for a single side of a step, leaving fields blank if no route has been chosen.
+ * @param {TokenInfo|null|undefined} tokenInfo - The side's token.
+ * @param {WalletController|undefined} walletController - The side's wallet controller.
+ * @returns {WorkflowMetaSide} Side metadata.
+ */
+const createSideMeta = (tokenInfo, walletController) => ({
+	tokenInfo: tokenInfo ?? null,
+	chainName: walletController?.chainName,
+	networkIdentifier: walletController?.networkIdentifier
+});
+
+/**
+ * Creates a swap step's metadata for a single workflow step.
+ * @param {SwapStep|undefined} step - The route step; undefined while no route is selected.
+ * @returns {WorkflowStepMeta} Step metadata.
+ */
+const createStepMeta = step => ({
+	source: createSideMeta(step?.sourceTokenInfo, step?.sourceWalletController),
+	target: createSideMeta(step?.targetTokenInfo, step?.targetWalletController)
+});
+
+/**
+ * Retrieves the fee tiers for a single swap step.
+ * @param {StepFees[]} stepFees - Fee data per step.
+ * @param {number} stepIndex - Zero-based step index.
+ * @returns {TransactionFeeTiers[]|null} The step's tiers.
+ */
+const getStepFeeTiers = (stepFees, stepIndex) => stepFees[stepIndex]?.feeTiers ?? null;
+
+/**
+ * React hook for managing the complete bridge transaction process, which chooses between dual-step and single-step
+ * workflows depending on the swap step count.
+ * @param {object} params - Hook parameters.
+ * @param {SwapStep[]} params.steps - Steps of the selected route; empty while no route is selected.
+ * @param {CreateTransactionCallback} params.createTransaction - Creates the transaction bundle for a step index.
+ * @param {StepFees[]} params.stepFees - Fee data per step; a step's tiers are null until fetched.
+ * @param {TransactionFeeTierLevel} [params.transactionFeeTierLevel] - Fee tier level to apply.
+ * @returns {object} The active single- or dual-step workflow.
+ */
+export const useBridgeTransactionWorkflow = params => {
+	const isDualStepWorkflow = params.steps.length === 2;
+	const singleStepWorkflow = useSingleStepWorkflow({ ...params, isActive: !isDualStepWorkflow });
+	const dualStepWorkflow = useDualStepWorkflow({ ...params, isActive: isDualStepWorkflow });
+
+	return isDualStepWorkflow ? dualStepWorkflow : singleStepWorkflow;
+};
+
+/**
+ * React hook for managing a bridge transaction workflow for the single-step swap.
+ * @param {object} params - Hook parameters.
+ * @param {boolean} params.isActive - Whether this workflow is active.
+ * @param {SwapStep[]} params.steps - Steps of the selected route; empty while no route is selected.
+ * @param {CreateTransactionCallback} params.createTransaction - Creates the transaction bundle.
+ * @param {StepFees[]} params.stepFees - Fee data per step; a step's tiers are null until fetched.
+ * @param {TransactionFeeTierLevel} [params.transactionFeeTierLevel] - Fee tier level to apply.
+ * @returns {object} Workflow extended with SingleWorkflowMeta on its `meta` property.
+ */
+const useSingleStepWorkflow = ({
+	isActive,
+	steps,
+	createTransaction,
+	stepFees,
+	transactionFeeTierLevel
+}) => {
+	let workflowConfig = EMPTY_SETUP;
+	/** @type {SingleWorkflowMeta|undefined} */
+	let meta;
+
+	if (isActive) {
+		const step = steps[0];
+
+		workflowConfig = {
+			createTransaction: () => createTransaction(0),
+			walletController: step?.sourceWalletController,
+			transactionFeeTiers: getStepFeeTiers(stepFees, 0),
+			transactionFeeTierLevel
+		};
+		meta = createStepMeta(step);
+	}
+
+	const workflow = useStandardTransactionWorkflow(workflowConfig);
+	workflow.steps = 1;
+	workflow.meta = meta;
+
+	return workflow;
+};
+
+/**
+ * React hook for managing a bridge transaction workflow for the dual-step swap.
+ * @param {object} params - Hook parameters.
+ * @param {boolean} params.isActive - Whether this workflow is active.
+ * @param {SwapStep[]} params.steps - Steps of the selected route; empty while no route is selected.
+ * @param {CreateTransactionCallback} params.createTransaction - Creates the transaction bundle for a step index.
+ * @param {StepFees[]} params.stepFees - Fee data per step; a step's tiers are null until fetched.
+ * @param {TransactionFeeTierLevel} [params.transactionFeeTierLevel] - Fee tier level to apply.
+ * @returns {object} Workflow extended with DualWorkflowMeta on its `meta` property.
+ */
+const useDualStepWorkflow = ({
+	isActive,
+	steps,
+	createTransaction: createTransactionCallback,
+	stepFees,
+	transactionFeeTierLevel
+}) => {
+	let configWorkflow1 = EMPTY_SETUP;
+	let configWorkflow2 = EMPTY_SETUP;
+	/** @type {DualWorkflowMeta|undefined} */
+	let meta;
+
+	if (isActive) {
+		const [firstStep, secondStep] = steps;
+
+		configWorkflow1 = {
+			createTransaction: () => createTransactionCallback(0),
+			walletController: firstStep?.sourceWalletController,
+			transactionFeeTiers: getStepFeeTiers(stepFees, 0),
+			transactionFeeTierLevel
+		};
+		configWorkflow2 = {
+			createTransaction: () => createTransactionCallback(1),
+			walletController: secondStep?.sourceWalletController,
+			transactionFeeTiers: getStepFeeTiers(stepFees, 1),
+			transactionFeeTierLevel
+		};
+		meta = {
+			step1: createStepMeta(firstStep),
+			step2: createStepMeta(secondStep)
+		};
+	}
+
+	const transactionWorkflow1 = useStandardTransactionWorkflow(configWorkflow1);
+	const transactionWorkflow2 = useStandardTransactionWorkflow(configWorkflow2);
+
+	const createTransaction = async () => {
+		await transactionWorkflow1.createTransaction();
+		await transactionWorkflow2.createTransaction();
+	};
+	const reset = () => {
+		transactionWorkflow1.reset();
+		transactionWorkflow2.reset();
+	};
+
+	const startSecondStep = async () => {
+		transactionWorkflow2.transaction.transactions.forEach(tx => {
+			if (tx.nonce)
+				tx.nonce ++;
+		});
+		await transactionWorkflow2.executeSignAndAnnounce();
+	};
+
+	useEffect(() => {
+		const isWorkflow2ReadyToSign = transactionWorkflow2.status === TransactionWorkflowStatus.IDLE
+            || transactionWorkflow2.status === TransactionWorkflowStatus.CREATED;
+
+		if (transactionWorkflow1.status === TransactionWorkflowStatus.CONFIRMED && isWorkflow2ReadyToSign)
+			startSecondStep();
+
+	}, [transactionWorkflow1.status, transactionWorkflow2.status]);
+
+
+	const managersList = [
+		transactionWorkflow1.managers.createManager,
+		transactionWorkflow1.managers.signManager,
+		transactionWorkflow1.managers.announceManager,
+		transactionWorkflow2.managers.createManager,
+		transactionWorkflow2.managers.signManager,
+		transactionWorkflow2.managers.announceManager
+	];
+	const isActiveSending = managersList.some(manager => manager.isLoading);
+	const isFailed = managersList.some(manager => manager.error);
+	const isSent = managersList.every(manager => manager.isCompleted);
+	const isAwaitingFirstStepConfirmation = transactionWorkflow1.status === TransactionWorkflowStatus.ANNOUNCED;
+	const isSending = isActiveSending || (isAwaitingFirstStepConfirmation && !isFailed);
+
+	const status = createStatus(transactionWorkflow1.status, transactionWorkflow2.status);
+
+	return {
+		steps: 2,
+		status,
+		isSending,
+		isFailed,
+		isSent,
+		transaction: [transactionWorkflow1.transaction, transactionWorkflow2.transaction],
+		managers: {
+			createManager1: transactionWorkflow1.managers.createManager,
+			signManager1: transactionWorkflow1.managers.signManager,
+			announceManager1: transactionWorkflow1.managers.announceManager,
+			createManager2: transactionWorkflow2.managers.createManager,
+			signManager2: transactionWorkflow2.managers.signManager,
+			announceManager2: transactionWorkflow2.managers.announceManager
+		},
+		hash: {
+			signed1: transactionWorkflow1.hashes.signed,
+			confirmed1: transactionWorkflow1.hashes.confirmed,
+			failed1: transactionWorkflow1.hashes.failed,
+			partial1: transactionWorkflow1.hashes.partial,
+			signed2: transactionWorkflow2.hashes.signed,
+			confirmed2: transactionWorkflow2.hashes.confirmed,
+			failed2: transactionWorkflow2.hashes.failed,
+			partial2: transactionWorkflow2.hashes.partial
+		},
+		meta,
+		createTransaction,
+		executeSignAndAnnounce: transactionWorkflow1.executeSignAndAnnounce,
+		reset
+	};
+};
+
+/**
+ * Combines the statuses of the two step workflows into one bridge workflow status: the shared create
+ * phase first, then the first step's progress, then the second step's.
+ * @param {string} workflow1Status - One of TransactionWorkflowStatus, first step.
+ * @param {string} workflow2Status - One of TransactionWorkflowStatus, second step.
+ * @returns {string} One of BridgeTransactionWorkflowStatus.
+ */
+const createStatus = (workflow1Status, workflow2Status) => {
+	const {
+		IDLE, CREATING, CREATE_ERROR, CREATED,
+		SIGNING, SIGN_ERROR, SIGNED,
+		ANNOUNCING, ANNOUNCE_ERROR, ANNOUNCED,
+		CONFIRMED, FAILED_TRANSACTIONS
+	} = TransactionWorkflowStatus;
+
+	const isCreatePhaseStatus = status => status === IDLE || status === CREATED;
+
+	// Merged create phase states
+	if (workflow1Status === IDLE && workflow2Status === IDLE)
+		return BridgeTransactionWorkflowStatus.IDLE;
+	if (workflow1Status === CREATING || workflow2Status === CREATING)
+		return BridgeTransactionWorkflowStatus.CREATING;
+	if (workflow1Status === CREATE_ERROR || workflow2Status === CREATE_ERROR)
+		return BridgeTransactionWorkflowStatus.CREATE_ERROR;
+	if (isCreatePhaseStatus(workflow1Status) && isCreatePhaseStatus(workflow2Status))
+		return BridgeTransactionWorkflowStatus.CREATED;
+
+	// Step 1 in progress
+	const step1Map = {
+		[SIGNING]: BridgeTransactionWorkflowStatus.SIGNING_1,
+		[SIGN_ERROR]: BridgeTransactionWorkflowStatus.SIGN_ERROR_1,
+		[SIGNED]: BridgeTransactionWorkflowStatus.SIGNED_1,
+		[ANNOUNCING]: BridgeTransactionWorkflowStatus.ANNOUNCING_1,
+		[ANNOUNCE_ERROR]: BridgeTransactionWorkflowStatus.ANNOUNCE_ERROR_1,
+		[ANNOUNCED]: BridgeTransactionWorkflowStatus.ANNOUNCED_1,
+		[FAILED_TRANSACTIONS]: BridgeTransactionWorkflowStatus.FAILED_1
+	};
+
+	if (workflow1Status in step1Map)
+		return step1Map[workflow1Status];
+
+	if (workflow1Status === CONFIRMED && isCreatePhaseStatus(workflow2Status))
+		return BridgeTransactionWorkflowStatus.CONFIRMED_1;
+
+	// Step 2 in progress
+	const step2Map = {
+		[SIGNING]: BridgeTransactionWorkflowStatus.SIGNING_2,
+		[SIGN_ERROR]: BridgeTransactionWorkflowStatus.SIGN_ERROR_2,
+		[SIGNED]: BridgeTransactionWorkflowStatus.SIGNED_2,
+		[ANNOUNCING]: BridgeTransactionWorkflowStatus.ANNOUNCING_2,
+		[ANNOUNCE_ERROR]: BridgeTransactionWorkflowStatus.ANNOUNCE_ERROR_2,
+		[ANNOUNCED]: BridgeTransactionWorkflowStatus.ANNOUNCED_2,
+		[FAILED_TRANSACTIONS]: BridgeTransactionWorkflowStatus.FAILED_2,
+		[CONFIRMED]: BridgeTransactionWorkflowStatus.CONFIRMED_2
+	};
+
+	return step2Map[workflow2Status] ?? BridgeTransactionWorkflowStatus.IDLE;
+};
+
+

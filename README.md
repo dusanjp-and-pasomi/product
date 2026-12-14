@@ -8,6 +8,7 @@ It includes our optin manager.
 | [@bridge](bridge) | [![lint][bridge-lint]][bridge-job] | | [![test][bridge-test]][bridge-job] | [![][bridge-cov]][bridge-cov-link]
 | [@explorer/frontend](explorer/frontend) | [![lint][explorer-frontend-lint]][explorer-frontend-job] | | [![test][explorer-frontend-test]][explorer-frontend-job] | [![][explorer-frontend-cov]][explorer-frontend-cov-link]
 | [@explorer/nodewatch](explorer/nodewatch) | [![lint][explorer-nodewatch-lint]][explorer-nodewatch-job] | | [![test][explorer-nodewatch-test]][explorer-nodewatch-job] | [![][explorer-nodewatch-cov]][explorer-nodewatch-cov-link]
+| [@explorer/puller](explorer/puller) | [![lint][explorer-puller-lint]][explorer-puller-job] | | [![test][explorer-puller-test]][explorer-puller-job] | [![][explorer-puller-cov]][explorer-puller-cov-link]
 | [@explorer/rest](explorer/rest) | [![lint][explorer-rest-lint]][explorer-rest-job] | | [![test][explorer-rest-test]][explorer-rest-job] | [![][explorer-rest-cov]][explorer-rest-cov-link]
 | [@faucet/authenticator](faucet/authenticator) | [![lint][faucet-authenticator-lint]][faucet-authenticator-job] | | [![test][faucet-authenticator-test]][faucet-authenticator-job]| [![][faucet-authenticator-cov]][faucet-authenticator-cov-link] |
 | [@faucet/backend](faucet/backend) | [![lint][faucet-backend-lint]][faucet-backend-job] | | [![test][faucet-backend-test]][faucet-backend-job]| [![][faucet-backend-cov]][faucet-backend-cov-link] |
@@ -17,7 +18,9 @@ It includes our optin manager.
 | [@tools/vanity](tools/vanity) | [![lint][tools-vanity-lint]][tools-vanity-job] | | [![test][tools-vanity-test]][tools-vanity-job]| [![][tools-vanity-cov]][tools-vanity-cov-link] |
 | [@wallet/common-core](wallet/common/core) | [![lint][wallet-common-core-lint]][wallet-common-core-job] | | [![test][wallet-common-core-test]][wallet-common-core-job]| [![][wallet-common-core-cov]][wallet-common-core-cov-link] |
 | [@wallet/common-ethereum](wallet/common/ethereum) | [![lint][wallet-common-ethereum-lint]][wallet-common-ethereum-job] | | [![test][wallet-common-ethereum-test]][wallet-common-ethereum-job]| [![][wallet-common-ethereum-cov]][wallet-common-ethereum-cov-link] |
+| [@wallet/common-nem](wallet/common/nem) | [![lint][wallet-common-nem-lint]][wallet-common-nem-job] | | [![test][wallet-common-nem-test]][wallet-common-nem-job]| [![][wallet-common-nem-cov]][wallet-common-nem-cov-link] |
 | [@wallet/common-symbol](wallet/common/symbol) | [![lint][wallet-common-symbol-lint]][wallet-common-symbol-job] | | [![test][wallet-common-symbol-test]][wallet-common-symbol-job]| [![][wallet-common-symbol-cov]][wallet-common-symbol-cov-link] |
+| [@wallet/common-transport](wallet/common/transport) | [![lint][wallet-common-transport-lint]][wallet-common-transport-job] | | [![test][wallet-common-transport-test]][wallet-common-transport-job]| [![][wallet-common-transport-cov]][wallet-common-transport-cov-link] |
 | [@wallet/symbol/mobile](wallet/symbol/mobile) | [![lint][wallet-symbol-mobile-lint]][wallet-symbol-mobile-job] | | [![test][wallet-symbol-mobile-test]][wallet-symbol-mobile-job]| [![][wallet-symbol-mobile-cov]][wallet-symbol-mobile-cov-link] |
 
 ## Full Coverage Report
@@ -46,6 +49,12 @@ Detailed version can be seen on [codecov.io][product-cov-link].
 [explorer-nodewatch-test]: https://jenkins.symbolsyndicate.us/buildStatus/icon?job=Symbol%2Fgenerated%2Fproduct%2Fexplorer-nodewatch%2Fdev%2F&config=explorer-nodewatch-test
 [explorer-nodewatch-cov]: https://codecov.io/gh/symbol/product/branch/dev/graph/badge.svg?token=SSYYBMK0M7&flag=explorer-nodewatch
 [explorer-nodewatch-cov-link]: https://codecov.io/gh/symbol/product/tree/dev/explorer/nodewatch
+
+[explorer-puller-job]: https://jenkins.symbolsyndicate.us/blue/organizations/jenkins/Symbol%2Fgenerated%2Fproduct%2Fexplorer-puller/activity?branch=dev
+[explorer-puller-lint]: https://jenkins.symbolsyndicate.us/buildStatus/icon?job=Symbol%2Fgenerated%2Fproduct%2Fexplorer-puller%2Fdev%2F&config=explorer-puller-lint
+[explorer-puller-test]: https://jenkins.symbolsyndicate.us/buildStatus/icon?job=Symbol%2Fgenerated%2Fproduct%2Fexplorer-puller%2Fdev%2F&config=explorer-puller-test
+[explorer-puller-cov]: https://codecov.io/gh/symbol/product/branch/dev/graph/badge.svg?token=SSYYBMK0M7&flag=explorer-puller
+[explorer-puller-cov-link]: https://codecov.io/gh/symbol/product/tree/dev/explorer/puller
 
 [explorer-rest-job]: https://jenkins.symbolsyndicate.us/blue/organizations/jenkins/Symbol%2Fgenerated%2Fproduct%2Fexplorer-rest/activity?branch=dev
 [explorer-rest-lint]: https://jenkins.symbolsyndicate.us/buildStatus/icon?job=Symbol%2Fgenerated%2Fproduct%2Fexplorer-rest%2Fdev%2F&config=explorer-rest-lint
@@ -102,11 +111,23 @@ Detailed version can be seen on [codecov.io][product-cov-link].
 [wallet-common-ethereum-cov]: https://codecov.io/gh/symbol/product/branch/dev/graph/badge.svg?token=SSYYBMK0M7&flag=wallet-common-ethereum
 [wallet-common-ethereum-cov-link]: https://codecov.io/gh/symbol/product/tree/dev/wallet/common/ethereum
 
+[wallet-common-nem-job]: https://jenkins.symbolsyndicate.us/blue/organizations/jenkins/Symbol%2Fgenerated%2Fproduct%2Fwallet-common-nem/activity?branch=dev
+[wallet-common-nem-lint]: https://jenkins.symbolsyndicate.us/buildStatus/icon?job=Symbol%2Fgenerated%2Fproduct%2Fwallet-common-nem%2Fdev%2F&config=wallet-common-nem-lint
+[wallet-common-nem-test]: https://jenkins.symbolsyndicate.us/buildStatus/icon?job=Symbol%2Fgenerated%2Fproduct%2Fwallet-common-nem%2Fdev%2F&config=wallet-common-nem-test
+[wallet-common-nem-cov]: https://codecov.io/gh/symbol/product/branch/dev/graph/badge.svg?token=SSYYBMK0M7&flag=wallet-common-nem
+[wallet-common-nem-cov-link]: https://codecov.io/gh/symbol/product/tree/dev/wallet/common/nem
+
 [wallet-common-symbol-job]: https://jenkins.symbolsyndicate.us/blue/organizations/jenkins/Symbol%2Fgenerated%2Fproduct%2Fwallet-common-symbol/activity?branch=dev
 [wallet-common-symbol-lint]: https://jenkins.symbolsyndicate.us/buildStatus/icon?job=Symbol%2Fgenerated%2Fproduct%2Fwallet-common-symbol%2Fdev%2F&config=wallet-common-symbol-lint
 [wallet-common-symbol-test]: https://jenkins.symbolsyndicate.us/buildStatus/icon?job=Symbol%2Fgenerated%2Fproduct%2Fwallet-common-symbol%2Fdev%2F&config=wallet-common-symbol-test
 [wallet-common-symbol-cov]: https://codecov.io/gh/symbol/product/branch/dev/graph/badge.svg?token=SSYYBMK0M7&flag=wallet-common-symbol
 [wallet-common-symbol-cov-link]: https://codecov.io/gh/symbol/product/tree/dev/wallet/common/symbol
+
+[wallet-common-transport-job]: https://jenkins.symbolsyndicate.us/blue/organizations/jenkins/Symbol%2Fgenerated%2Fproduct%2Fwallet-common-transport/activity?branch=dev
+[wallet-common-transport-lint]: https://jenkins.symbolsyndicate.us/buildStatus/icon?job=Symbol%2Fgenerated%2Fproduct%2Fwallet-common-transport%2Fdev%2F&config=wallet-common-transport-lint
+[wallet-common-transport-test]: https://jenkins.symbolsyndicate.us/buildStatus/icon?job=Symbol%2Fgenerated%2Fproduct%2Fwallet-common-transport%2Fdev%2F&config=wallet-common-transport-test
+[wallet-common-transport-cov]: https://codecov.io/gh/symbol/product/branch/dev/graph/badge.svg?token=SSYYBMK0M7&flag=wallet-common-transport
+[wallet-common-transport-cov-link]: https://codecov.io/gh/symbol/product/tree/dev/wallet/common/transport
 
 [wallet-symbol-mobile-job]: https://jenkins.symbolsyndicate.us/blue/organizations/jenkins/Symbol%2Fgenerated%2Fproduct%2Fwallet-symbol-mobile/activity?branch=dev
 [wallet-symbol-mobile-lint]: https://jenkins.symbolsyndicate.us/buildStatus/icon?job=Symbol%2Fgenerated%2Fproduct%2Fwallet-symbol-mobile%2Fdev%2F&config=wallet-symbol-mobile-lint

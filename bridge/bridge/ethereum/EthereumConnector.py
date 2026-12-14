@@ -14,6 +14,8 @@ from .RpcUtils import make_rpc_request_json, parse_rpc_response_hex_value
 
 FeeInformation = namedtuple('FeeInformation', ['base_fee', 'priority_fee'])
 
+INSUFFICIENT_BALANCE_ERROR_MESSAGES = ('transfer amount exceeds balance', 'insufficient funds')
+
 
 class ConfirmedTransactionExecutionFailure(NodeException):
 	"""Exception raised when a transaction is confirmed but failed execution."""
@@ -51,7 +53,8 @@ class EthereumConnector(BasicConnector):
 		response_json = await self.post('', request_json)
 		if 'error' in response_json:
 			error_message = f'{request_json["method"]} RPC call failed: {response_json["error"]["message"]}'
-			if 'transfer amount exceeds balance' in response_json['error']['message']:
+			node_message = response_json['error']['message'].lower()
+			if any(message in node_message for message in INSUFFICIENT_BALANCE_ERROR_MESSAGES):
 				raise InsufficientBalanceException(error_message)
 
 			raise NodeException(error_message)
@@ -61,6 +64,14 @@ class EthereumConnector(BasicConnector):
 	@staticmethod
 	def _format_block_identifier(block_identifier):
 		return f'0x{block_identifier:X}' if isinstance(block_identifier, int) else block_identifier
+
+	async def _get_account_value(self, method, account_address, block_identifier):
+		request_json = make_rpc_request_json(method, [
+			str(account_address),
+			self._format_block_identifier(block_identifier)
+		])
+		result_json = await self._post_rpc(request_json)
+		return parse_rpc_response_hex_value(result_json)
 
 	async def _make_eth_call(self, function_name, account_address, token_contract_address, block_identifier):
 		function_hash = hexlify(sha3.keccak_256(function_name.encode('utf8')).digest()).decode('utf8')
@@ -135,12 +146,16 @@ class EthereumConnector(BasicConnector):
 	async def nonce(self, account_address, block_identifier='latest'):
 		"""Gets account nonce."""
 
-		request_json = make_rpc_request_json('eth_getTransactionCount', [
-			str(account_address),
-			self._format_block_identifier(block_identifier)
-		])
-		result_json = await self._post_rpc(request_json)
-		return parse_rpc_response_hex_value(result_json)
+		return await self._get_account_value('eth_getTransactionCount', account_address, block_identifier)
+
+	# endregion
+
+	# region native_balance
+
+	async def native_balance(self, account_address, block_identifier='latest'):
+		"""Gets the native currency (ETH) balance of an account."""
+
+		return await self._get_account_value('eth_getBalance', account_address, block_identifier)
 
 	# endregion
 
@@ -238,7 +253,10 @@ class EthereumConnector(BasicConnector):
 	async def incoming_transactions(self, account_address, start_id=None):
 		"""Gets incoming transactions for the specified account."""
 
-		request_json = make_rpc_request_json('ots_searchTransactionsBefore', [str(account_address), start_id or 0, 25])
+		if start_id is None:
+			start_id = await self.chain_height() + 1
+
+		request_json = make_rpc_request_json('ots_searchTransactionsBefore', [str(account_address), start_id, 25])
 		result_json = await self._post_rpc(request_json)
 
 		transaction_hash_to_status = {

@@ -1,12 +1,12 @@
-import { fetchBackendHealthStatus } from '@/api/health';
-import Footer from '@/components/Footer';
-import Header from '@/components/Header';
-import PageLoadingIndicator from '@/components/PageLoadingIndicator';
-import config from '@/config';
-import { STORAGE_KEY } from '@/constants';
-import { ConfigProvider } from '@/contexts/ConfigContext';
-import styles from '@/styles/pages/Layout.module.scss';
-import { useStorage } from '@/utils';
+import { fetchBackendHealthStatus } from '@/app/api/health';
+import Footer from '@/app/components/Footer';
+import Header from '@/app/components/Header';
+import PageLoadingIndicator from '@/app/components/PageLoadingIndicator';
+import { publicAppConfig } from '@/app/config';
+import { STORAGE_KEY } from '@/app/constants';
+import { ConfigProvider } from '@/app/contexts/ConfigContext';
+import styles from '@/app/styles/pages/Layout.module.scss';
+import { useStorage } from '@/app/utils';
 import TimeAgo from 'javascript-time-ago';
 import en from 'javascript-time-ago/locale/en.json';
 import ja from 'javascript-time-ago/locale/ja.json';
@@ -18,7 +18,7 @@ import { appWithTranslation } from 'next-i18next';
 import { memo, useEffect, useRef, useState } from 'react';
 import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
-import '@/styles/globals.scss';
+import '@/app/styles/globals.scss';
 
 TimeAgo.addDefaultLocale(en);
 TimeAgo.addLocale(uk);
@@ -34,8 +34,10 @@ const AppComponent = ({ Component, pageProps, appConfig }) => {
 	const isRetainableRoute = ROUTES_TO_RETAIN.includes(router.asPath);
 
 	if (isRetainableRoute && !retainedComponents.current[router.asPath]) {
+		/* eslint-disable @eslint-react/static-components -- created once per route and cached in a ref */
 		const MemoComponent = memo(Component);
 		retainedComponents.current[router.asPath] = <MemoComponent {...pageProps} />;
+		/* eslint-enable @eslint-react/static-components */
 	}
 
 	const getDisplayStyle = flag => ({ display: flag ? 'block' : 'none' });
@@ -43,8 +45,7 @@ const AppComponent = ({ Component, pageProps, appConfig }) => {
 	useEffect(() => {
 		if (userLanguage && userLanguage !== router.locale)
 			router.push(router.asPath, null, { locale: userLanguage });
-	}, [userLanguage, router.locale]);
-
+	}, [userLanguage, router]);
 
 	// Fetch backend status
 	const [backendStatus, setBackendStatus] = useState(null);
@@ -59,7 +60,8 @@ const AppComponent = ({ Component, pageProps, appConfig }) => {
 
 	return (
 		<div className={styles.wrapper}>
-			<script dangerouslySetInnerHTML={{ __html: `window.appConfig = ${JSON.stringify(appConfig)};` }} />
+			{/* Baseline configuration; `/runtime-config.js` overrides it with the container's runtime values. */}
+			<script dangerouslySetInnerHTML={{ __html: `window.appConfig = ${JSON.stringify(appConfig).replace(/</g, '\\u003c')};` }} />
 			<ConfigProvider>
 				<Header backendStatus={backendStatus} />
 				<ToastContainer autoClose={2000} className="toast-container" hideProgressBar pauseOnHover />
@@ -74,7 +76,7 @@ const AppComponent = ({ Component, pageProps, appConfig }) => {
 								</div>
 							))}
 						</div>
-						{!isRetainableRoute && <Component {...pageProps} key={router.asPath} />}
+						{!isRetainableRoute && <Component key={router.asPath} {...pageProps} />}
 					</main>
 				</div>
 			</ConfigProvider>
@@ -86,7 +88,7 @@ const AppComponent = ({ Component, pageProps, appConfig }) => {
 AppComponent.getInitialProps = async appContext => {
 	const appProps = await App.getInitialProps(appContext);
 
-	return { ...appProps, appConfig: config };
+	return { ...appProps, appConfig: publicAppConfig };
 };
 
 export default appWithTranslation(AppComponent);

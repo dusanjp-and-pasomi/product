@@ -1,5 +1,1 @@
-import { createApiUrl, makeRequest } from '@/utils/server';
-
-export const fetchBackendHealthStatus = async () => {
-	return makeRequest(createApiUrl('health'));
-};
+export { fetchBackendHealthStatus } from '@/variant/api/health';
